@@ -28,14 +28,22 @@ export function useSay(k: string): string {
   return text === undefined ? `⟨${k}⟩` : parse(text).map((p) => ("text" in p ? p.text : "")).join("");
 }
 
-/** 省かれた(text-overflow・line-clamp・overflow: hidden)文か */
+/** 省かれた(text-overflow・line-clamp・overflow: hidden)文か。文の場所が、はみ出しを隠す親の外に出ているかで見る */
 function isCut(el: Element): boolean {
-  for (let e: Element | null = el; e && e !== document.body; e = e.parentElement) {
+  const rects = [...el.getClientRects()];
+  let [across, down] = [true, true];
+  for (let e: Element | null = el; e && e !== document.documentElement; e = e.parentElement) {
     const s = getComputedStyle(e);
     if (s.display === "inline") continue;
-    if (s.overflowX === "hidden" || s.overflowX === "clip") {
-      if (e.scrollWidth > e.clientWidth + 1 || (s.webkitLineClamp !== "none" && e.scrollHeight > e.clientHeight + 1)) return true;
-    }
+    // スクロールできる中は、外に出ていても読める
+    const scrolls = (o: string) => o === "auto" || o === "scroll";
+    if (scrolls(s.overflowX)) across = false;
+    if (scrolls(s.overflowY)) down = false;
+    const box = e.getBoundingClientRect();
+    const hides = (o: string) => o === "hidden" || o === "clip";
+    if (across && hides(s.overflowX) && rects.some((r) => r.left < box.left - 1 || r.right > box.right + 1)) return true;
+    // 行の高さのゆとりは、はみ出しに数えない
+    if (down && hides(s.overflowY) && rects.some((r) => r.top + r.height / 2 > box.bottom || r.top + r.height / 2 < box.top)) return true;
   }
   return false;
 }
@@ -59,7 +67,7 @@ export function collect(): Use[] {
 /** gera から届いたシーンと文で描き、描き終わるたびに、どこに何が出たかを返す */
 export function GeraStage({ scenes }: { scenes: Record<string, ReactNode> }) {
   const [show, setShow] = useState<LiveShow>();
-  const shown = useRef<() => void>(undefined);
+  const shown = useRef<() => unknown>(undefined);
   const tell = (m: LiveMessage) => parent.postMessage(m, "*");
 
   useEffect(() => {
@@ -80,7 +88,8 @@ export function GeraStage({ scenes }: { scenes: Record<string, ReactNode> }) {
   }, []);
 
   useLayoutEffect(() => {
-    shown.current = () => show && tell({ type: "gera:shown", id: show.id, width: innerWidth, height: innerHeight, uses: collect() });
+    // 隠されているあいだは、場所が決まらないので答えない(また出たときに、大きさが変わって答え直す)
+    shown.current = () => show && innerWidth > 0 && tell({ type: "gera:shown", id: show.id, width: innerWidth, height: innerHeight, uses: collect() });
     shown.current();
   }, [show]);
 

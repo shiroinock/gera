@@ -23,9 +23,10 @@ function die(why) {
 function build() {
   if (process.platform !== "darwin") die("garenne の画面は SwiftUI なので、macOS でだけ撮れる");
   const repo = process.env.GARENNE_REPO || join(homedir(), "git", "garenne");
-  const rev = process.env.GARENNE_REV || REV;
   const kit = join(repo, "app/Frameworks/GhosttyKit.xcframework");
   if (!existsSync(kit)) die(`${kit} が無い。GARENNE_REPO に、画面を組み立てられる garenne のチェックアウトを入れる`);
+  // 枝の名前でも、進んだら組み立て直すように、指す先で見る
+  const rev = execFileSync("git", ["-C", repo, "rev-parse", "--verify", `${process.env.GARENNE_REV || REV}^{commit}`], { encoding: "utf8" }).trim();
   const sum = createHash("sha256").update(rev).update(kit);
   for (const f of [...mine, "rewrite.mjs", "run.mjs"]) sum.update(readFileSync(join(here, f)));
   const cache = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "gera", "garenne");

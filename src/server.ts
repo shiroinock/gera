@@ -114,16 +114,22 @@ export async function serve(project: Project, web: string, port: number, log: (l
       return json(res, 200, await view());
     }
     if (path === "/api/render") {
-      const { edits, targets } = (await body(req)) as { edits: Edits; targets?: Target[] };
+      // 文は画面が持っているものを使う(開いているあいだにファイルが変わっても、並んでいる画面どうしが食い違わないように)
+      const { copy, targets, keep = [] } = (await body(req)) as { copy: Record<string, string>; targets: Target[]; keep?: string[] };
+      if (!copy || !Array.isArray(targets) || !Array.isArray(keep)) throw new Bad(400, "頼みの形が違う");
       res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
       let gone = false;
       res.on("close", () => (gone = true));
-      for await (const { file: f, ...frame } of camera.shoot(edits, targets ?? camera.targets(), shots, () => gone)) {
+      for await (const { file: f, ...frame } of camera.shoot(copy, targets, shots, () => gone)) {
         if (f) kept.push(f);
         res.write(`${JSON.stringify({ ...frame, image: f && `/shots/${basename(f)}` } satisfies FrameView)}\n`);
       }
       res.end();
-      for (const old of kept.splice(0, Math.max(0, kept.length - KEEP))) await rm(old, { force: true });
+      // 画面がまだ使うもの(打ち替える前の絵など)は消さない
+      const used = new Set(keep.map((u) => join(shots, basename(u))));
+      const old = kept.slice(0, Math.max(0, kept.length - KEEP)).filter((f) => !used.has(f));
+      kept.splice(0, kept.length, ...kept.filter((f) => !old.includes(f)));
+      for (const f of old) await rm(f, { force: true });
       return;
     }
     throw new Bad(404, "無い");

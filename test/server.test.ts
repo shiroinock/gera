@@ -25,10 +25,12 @@ after(async () => {
 
 const post = (path: string, v: unknown, origin = s.url.slice(0, -1)) =>
   fetch(new URL(path, s.url), { method: "POST", headers: { origin }, body: JSON.stringify(v) });
+const texts = { "home.title": "窓口に届いた", "home.lead": "{n} 件", "about.title": "説明" };
+const targets = [["home", "広い"], ["home", "狭い"], ["about", "広い"]].map(([scene, size]) => ({ renderer: "fake", scene, size }));
 const view = async () => (await (await fetch(new URL("/api/project", s.url))).json()) as ProjectView;
 
 test("打ち替えた文で撮り、場所と切れを返す", async () => {
-  const res = await post("/api/render", { edits: { terms: { desk: "受付" } } });
+  const res = await post("/api/render", { copy: { ...texts, "home.title": "受付に届いた" }, targets });
   const frames = (await res.text()).trim().split("\n").map((l) => JSON.parse(l) as FrameView);
   assert.deepEqual(frames.map((f) => `${f.scene}/${f.size}`), ["home/広い", "home/狭い", "about/広い"]);
   const image = await (await fetch(new URL(frames[0]!.image!, s.url))).json();
@@ -39,10 +41,11 @@ test("打ち替えた文で撮り、場所と切れを返す", async () => {
 
 test("レンダラーが断っても落ちても、次は撮れる", async () => {
   const one = async (title: string) => {
-    const t = await (await post("/api/render", { edits: { messages: { "home.title": title } }, targets: [{ renderer: "fake", scene: "home", size: "広い" }] })).text();
+    const t = await (await post("/api/render", { copy: { ...texts, "home.title": title }, targets: targets.slice(0, 1) })).text();
     return JSON.parse(t) as FrameView;
   };
   assert.match((await one("断る")).error!, /描けない/);
+  assert.match((await one("形違い")).error!, /答えの形が違う/);
   assert.match((await one("落ちる")).error!, /レンダラーが終わった/);
   assert.equal((await one("戻った")).error, undefined);
 });
@@ -55,6 +58,11 @@ test("保存し、ほかで書き換えられていたら断る", async () => {
   assert.equal(saved.copy.terms.desk!.text, "受付");
   assert.equal(JSON.parse(await readFile(join(dir, "copy.json"), "utf8")).terms.desk.text, "受付");
   assert.equal((await post("/api/save", { edits, version })).status, 409);
+  // 同じ版からの保存が重なっても、通るのは1つだけ
+  const { version: now } = saved;
+  const got = await Promise.all(["甲", "乙", "丙"].map((t) => post("/api/save", { edits: { terms: { desk: t } }, version: now })));
+  assert.deepEqual(got.map((r) => r.status).sort(), [200, 409, 409]);
+  JSON.parse(await readFile(join(dir, "copy.json"), "utf8"));
 });
 
 test("ほかのサイトからの頼みと、フォルダの外を断る", async () => {
@@ -71,7 +79,7 @@ test("ほかのサイトからの頼みと、フォルダの外を断る", async
 test("コマンドからも、全部のシーンを撮れる", async () => {
   const camera = new Camera(await Project.open(dir));
   const got: Frame[] = [];
-  for await (const f of camera.shoot({}, camera.targets(), dir)) got.push(f);
+  for await (const f of camera.shoot(await camera.texts(), camera.targets(), dir)) got.push(f);
   camera.stop();
   assert.equal(got.length, 3);
   assert.ok(got.every((f) => f.file && !f.error));

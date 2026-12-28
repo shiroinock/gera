@@ -105,14 +105,35 @@ try {
   // 続けて打ったときの速さ
   await pick(0);
   const ms: number[] = [];
-  for (let i = 0; i < 15; i++) ms.push(Number((await type(`受付${i}`)).status.match(/([\d.]+) 秒/)![1]) * 1000);
+  for (let i = 0; i < 50; i++) ms.push(Number((await type(`受付${i}`)).status.match(/([\d.]+) 秒/)![1]) * 1000);
   ms.sort((a, b) => a - b);
-  console.log(`続けて 15 回:中央 ${ms[7]} ms・最短 ${ms[0]} ms・最長 ${ms[14]} ms`);
+  console.log(`続けて 50 回:中央 ${ms[25]} ms・最短 ${ms[0]} ms・最長 ${ms[49]} ms`);
   // 長い文で切れるか・前と並べる
   await type("ご案内と受付の係");
   await p.run("document.querySelector('header input[type=checkbox]').click()");
   await p.shot("7-compare");
   console.log("切れた文:", await p.run("document.querySelector('.find label').textContent"));
+  /** 成り立たなければ、失敗で終わる */
+  const must = async (what: string, code: string) => {
+    if (!(await p.run(`!!(${code})`))) throw new Error(`成り立たない:${what}`);
+    console.log("確かめた:", what);
+  };
+  await must("50 回打ち替えても、打ち替える前の絵が残る", `(async () => {
+    const src = document.querySelector('.old img').src;
+    return (await fetch(src)).ok;
+  })()`);
+  await must("動いている画面は、書いてある幅のまま並ぶ", `[...document.querySelectorAll('iframe')].filter(f => f.offsetParent).every(f => [300, 420, 760].includes(f.clientWidth))`);
+  // 選ぶのをやめると、隠れていた画面の印も戻る
+  await pick(4);
+  await p.run("document.querySelector('nav .on .pick').click()");
+  await p.until(`${visible}.every(f => f.querySelector('.mark'))`, "全部の画面の印");
+  await must("隠れていた画面にも、切れた印が戻る", `${visible}.some(f => f.querySelector('iframe[title^="react/tickets"]') && f.querySelector('.mark.bad'))`);
+  // 絞り込みから外れる文を打っても、書く欄が残る
+  await p.run(`{ const f = document.querySelector('input[type=search]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, 'まとめ役'); f.dispatchEvent(new Event('input', { bubbles: true })); }`);
+  await pick(0);
+  await type("世話人");
+  await must("絞り込みから外れても、書く欄が残る", "document.querySelector('textarea')?.value === '世話人'");
 } finally {
   for (const c of children) c.kill();
   await new Promise((ok) => setTimeout(ok, 500));

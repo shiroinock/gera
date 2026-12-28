@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Edits } from "../src/copy.ts";
 import type { Shot } from "../src/protocol.ts";
 import type { FrameView, ProjectView } from "../src/server.ts";
 
@@ -14,18 +13,20 @@ export const uses = (s: Shot | undefined, keys: ReadonlySet<string>) => !!s?.use
 const stale = (f: Taken | undefined, now: Texts) => !f || !!f.error || f.uses.some((u) => f.texts[u.key] !== now[u.key]);
 
 /** 文が変わったら、その文を使っている画面だけを撮り直す。`first` に入る画面から先に撮る */
-export function useShots(project: ProjectView, texts: Texts, edits: Edits, first: ReadonlySet<string>) {
+export function useShots(project: ProjectView, texts: Texts, first: ReadonlySet<string>, keep: () => string[]) {
   const [frames, setFrames] = useState<Record<string, Taken>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   /** 打ち替えてから、使われている画面が全部変わるまで */
-  const [speed, setSpeed] = useState<{ count: number; ms: number }>();
+  const [speed, setSpeed] = useState<{ count: number; failed: number; ms: number }>();
   const latest = useRef(frames);
   const front = useRef(first);
   front.current = first;
 
   const put = useCallback((f: Taken) => {
-    latest.current = { ...latest.current, [idOf(f)]: f };
+    // 撮れなかったものは、前に出ていた文を覚えておく(その文を選んでいるあいだ、わけを隠さないように)
+    const was = latest.current[idOf(f)];
+    latest.current = { ...latest.current, [idOf(f)]: f.error && was ? { ...f, uses: was.uses } : f };
     setFrames(latest.current);
   }, []);
 
@@ -40,12 +41,14 @@ export function useShots(project: ProjectView, texts: Texts, edits: Edits, first
     const run = async () => {
       setBusy(true);
       setError(undefined);
-      const res = await fetch("/api/render", { method: "POST", body: JSON.stringify({ edits, targets }), signal: stop.signal });
+      const res = await fetch("/api/render", { method: "POST", body: JSON.stringify({ copy: texts, targets, keep: [...keep(), ...Object.values(latest.current).flatMap((f) => f.image ?? [])] }), signal: stop.signal });
       if (!res.ok || !res.body) throw new Error(((await res.json()) as { error: string }).error);
       const shown: Promise<void>[] = [];
+      let failed = 0;
       const take = async (line: string) => {
         const f = JSON.parse(line) as FrameView;
         if (!f.scene) throw new Error(f.error ?? "撮れない");
+        if (f.error) failed++;
         // 読み終えてから入れ替える(白く抜けないように)
         if (f.image) {
           const img = new Image();
@@ -65,7 +68,7 @@ export function useShots(project: ProjectView, texts: Texts, edits: Edits, first
       }
       await Promise.all(shown);
       if (stop.signal.aborted) return;
-      requestAnimationFrame(() => setSpeed({ count: targets.length, ms: performance.now() - at }));
+      requestAnimationFrame(() => setSpeed({ count: targets.length - failed, failed, ms: performance.now() - at }));
       setBusy(false);
     };
     // 続けて打っているあいだは、頼みを重ねない

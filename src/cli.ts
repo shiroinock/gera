@@ -29,7 +29,7 @@ async function shoot(project: Project, out: string, strict: boolean) {
   const camera = new Camera(project, log);
   const frames: Frame[] = [];
   try {
-    for await (const f of camera.shoot({}, camera.targets(), out)) {
+    for await (const f of camera.shoot(await camera.texts(), camera.targets(), out)) {
       frames.push(f);
       const cut = f.uses.filter((u) => u.cut).map((u) => u.key);
       console.log(`${idOf(f)}\t${f.error ? `撮れない:${f.error}` : basename(f.file!)}${cut.length ? `\t切れた:${cut.join("、")}` : ""}`);
@@ -55,7 +55,7 @@ async function bench(project: Project, term: string | undefined, times: number) 
   try {
     const t0 = performance.now();
     const all: Frame[] = [];
-    for await (const f of camera.shoot({}, camera.targets(), out)) all.push(f);
+    for await (const f of camera.shoot(await camera.texts(), camera.targets(), out)) all.push(f);
     const failed = all.find((f) => f.error);
     if (failed) throw new Error(failed.error);
     console.log(`レンダラーを立てて、全部(${all.length} 枚)を撮り終わるまで:${Math.round(performance.now() - t0)} ms`);
@@ -65,7 +65,7 @@ async function bench(project: Project, term: string | undefined, times: number) 
     const parts: Record<string, number> = {};
     for (let i = 0; i < times; i++) {
       const at = performance.now();
-      for await (const f of camera.shoot({ terms: { [key]: `打ち替え${i}` } }, targets, out)) {
+      for await (const f of camera.shoot(await camera.texts({ terms: { [key]: `打ち替え${i}` } }), targets, out)) {
         for (const [k, v] of Object.entries({ ...f.ms, やり取り: f.took - Object.values(f.ms ?? {}).reduce((a, b) => a + b, 0) })) parts[k] = (parts[k] ?? 0) + v;
       }
       runs.push(performance.now() - at);

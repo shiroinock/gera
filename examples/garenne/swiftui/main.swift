@@ -82,7 +82,16 @@ final class Collector {
                 let need = (s as NSString).size(withAttributes: [.font: font]).width
                 add(keys, [rect], cut: need > rect.width)
             } else if let c = v as? NSSegmentedControl {
-                for i in 0..<c.segmentCount { if let s = c.label(forSegment: i), let keys = plain[s] { add(keys, [rect], cut: false) } }
+                // 札ごとの幅は公開されていないので、字の幅に、余りを同じだけ足したものとみなす
+                let labels = (0..<c.segmentCount).map { c.label(forSegment: $0) ?? "" }
+                let font = c.font ?? .systemFont(ofSize: NSFont.systemFontSize)
+                let widths = labels.map { ($0 as NSString).size(withAttributes: [.font: font]).width }
+                let spare = (rect.width - widths.reduce(0, +)) / CGFloat(max(1, labels.count))
+                var x = rect.minX
+                for (s, w) in zip(labels, widths) {
+                    if let keys = plain[s] { add(keys, [CGRect(x: x, y: rect.minY, width: w + spare, height: rect.height)], cut: spare < 0) }
+                    x += w + spare
+                }
             }
             v.subviews.forEach(walk)
         }
@@ -179,9 +188,8 @@ struct Renderer {
     }
 }
 
-func reply(_ v: some Encodable) {
-    guard let d = try? JSONEncoder().encode(v) else { return }
-    FileHandle.standardOutput.write(d + Data("\n".utf8))
+func reply(_ v: some Encodable) throws {
+    FileHandle.standardOutput.write(try JSONEncoder().encode(v) + Data("\n".utf8))
 }
 
 MainActor.assumeIsolated {
@@ -204,13 +212,13 @@ MainActor.assumeIsolated {
         }
     }
     let renderer = Renderer(scenes: scenes)
-    reply(Ready(scenes: scenes.keys.sorted()))
+    try! reply(Ready(scenes: scenes.keys.sorted()))
     while let line = readLine() {
         autoreleasepool {
             guard let q = try? JSONDecoder().decode(Request.self, from: Data(line.utf8)) else {
                 return FileHandle.standardError.write(Data("読めない頼み\n".utf8))
             }
-            do { reply(try renderer.render(q)) } catch { reply(Failed(id: q.id, error: (error as? Renderer.Problem)?.why ?? "\(error)")) }
+            do { try reply(try renderer.render(q)) } catch { try? reply(Failed(id: q.id, error: (error as? Renderer.Problem)?.why ?? "\(error)")) }
         }
     }
     try? FileManager.default.removeItem(atPath: state)

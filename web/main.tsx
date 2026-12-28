@@ -42,9 +42,9 @@ function App({ initial }: { initial: ProjectView }) {
     return new Set(Object.entries(copy.messages).filter(([, m]) => termsOf(m).includes(pick.key)).map(([k]) => k));
   }, [pick, copy]);
 
-  const { frames, busy, error, speed } = useShots(project, texts, edits, keys);
   // 見比べるための、打ち替える前の画面
   const [before, setBefore] = useState<Record<string, Taken>>({});
+  const { frames, busy, error, speed } = useShots(project, texts, keys, () => Object.values(before).flatMap((f) => f.image ?? []));
   const untouched = !Object.keys(edits.terms).length && !Object.keys(edits.messages).length;
   useEffect(() => {
     if (untouched && !busy) setBefore(frames);
@@ -54,20 +54,38 @@ function App({ initial }: { initial: ProjectView }) {
   const count = (k: ReadonlySet<string>) => all.filter((s) => uses(s, k)).length;
   const cut = useMemo(() => new Set(all.flatMap((s) => s.uses.filter((u) => u.cut).map((u) => u.key))), [all]);
 
-  const edit = (p: Pick, text: string) =>
+  const reset = () => {
+    setFailure(undefined);
+    setEdits({ terms: {}, messages: {} });
+  };
+
+  const edit = (p: Pick, text: string) => {
+    setFailure(undefined);
     setEdits((e) => {
       const next = { ...e[p.kind], [p.key]: text };
       if (project.copy[p.kind][p.key]?.text === text) delete next[p.key];
       return { ...e, [p.kind]: next };
     });
+  };
 
   const save = async () => {
     setFailure(undefined);
-    const res = await fetch("/api/save", { method: "POST", body: JSON.stringify({ edits, version: project.version }) });
-    const got = (await res.json()) as ProjectView & { error?: string };
-    if (!res.ok) return setFailure(got.error);
-    setProject(got);
-    setEdits({ terms: {}, messages: {} });
+    try {
+      const res = await fetch("/api/save", { method: "POST", body: JSON.stringify({ edits, version: project.version }) });
+      const got = (await res.json()) as ProjectView & { error?: string };
+      if (res.status === 409) {
+        // 打ち替えは残したまま、ほかの変更を読み込む
+        setProject((await (await fetch("/api/project")).json()) as ProjectView);
+        return setFailure("文言の JSON が、ほかで書き換えられていたので読み直した。確かめて、もう一度保存する");
+      }
+      if (!res.ok) return setFailure(got.error);
+      setProject(got);
+      // 保存を待つあいだに打った分は残す
+      const rest = (now: Record<string, string>, sent: Record<string, string>) => Object.fromEntries(Object.entries(now).filter(([k, v]) => sent[k] !== v));
+      setEdits((now) => ({ terms: rest(now.terms, edits.terms), messages: rest(now.messages, edits.messages) }));
+    } catch (e) {
+      setFailure(`保存できなかった:${(e as Error).message}`);
+    }
   };
 
   useEffect(() => {
@@ -81,8 +99,10 @@ function App({ initial }: { initial: ProjectView }) {
 
   const q = query.trim().toLowerCase();
   const hit = (...s: (string | undefined)[]) => !q || s.some((x) => x?.toLowerCase().includes(q));
-  const terms = Object.entries(copy.terms).filter(([k, t]) => !onlyCut && hit(k, t.text, t.note));
-  const messages = Object.entries(copy.messages).filter(([k, m]) => (!onlyCut || cut.has(k)) && hit(k, texts[k], m.where, m.when));
+  // 直している途中のものは、絞り込みから外れても残す(書く欄が消えないように)
+  const isPicked = (kind: Pick["kind"], key: string) => pick?.kind === kind && pick.key === key;
+  const terms = Object.entries(copy.terms).filter(([k, t]) => isPicked("terms", k) || (!onlyCut && hit(k, t.text, t.note)));
+  const messages = Object.entries(copy.messages).filter(([k, m]) => isPicked("messages", k) || ((!onlyCut || cut.has(k)) && hit(k, texts[k], m.where, m.when)));
   const edited = Object.keys(edits.terms).length + Object.keys(edits.messages).length;
 
   const item = (p: Pick, text: string, note: string) => {
@@ -109,10 +129,10 @@ function App({ initial }: { initial: ProjectView }) {
       <header>
         <h1>{project.name}</h1>
         <p className="status" role="status">
-          {failure ?? error ?? broken ?? (busy ? "撮り直している…" : speed ? `${speed.count} 枚が ${(speed.ms / 1000).toFixed(2)} 秒で変わった` : "")}
+          {failure ?? error ?? broken ?? (busy ? "撮り直している…" : speed ? `${speed.count} 枚が ${(speed.ms / 1000).toFixed(2)} 秒で変わった${speed.failed ? `。${speed.failed} 枚は撮れなかった` : ""}` : "")}
         </p>
         <label><input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} />打ち替える前と並べる</label>
-        <button disabled={untouched} onClick={() => setEdits({ terms: {}, messages: {} })}>元に戻す</button>
+        <button disabled={untouched} onClick={reset}>元に戻す</button>
         <button className="main" disabled={untouched || !!broken} onClick={() => void save()}>{edited ? `${edited} 件を保存` : "保存"}</button>
       </header>
       <nav aria-label="文言">
@@ -135,7 +155,9 @@ function App({ initial }: { initial: ProjectView }) {
           ].map((x) => {
             const id = `${x.renderer}/${s.name}/${x.size.name}`;
             const shot: Shot | undefined = x.live ? live[id] : frames[id];
-            return { ...x, id, shot, hidden: !!pick && !uses(shot, keys) };
+            // はじめから撮れていないものは、どの文が出るか分からないので隠さない
+            const unknown = !x.live && !!frames[id]?.error && !frames[id].uses.length;
+            return { ...x, id, shot, hidden: !!pick && !uses(shot, keys) && !unknown };
           });
           return (
             <section key={s.name} hidden={shown.every((x) => x.hidden)}>
@@ -161,7 +183,7 @@ function App({ initial }: { initial: ProjectView }) {
                           ) : (
                             <p className="wait">撮っている…</p>
                           )}
-                          {x.shot && <Marks shot={x.shot} keys={keys} copy={copy} onPick={(key) => setPick({ kind: "messages", key })} />}
+                          {x.shot && !taken?.error && <Marks shot={x.shot} keys={keys} copy={copy} onPick={(key) => setPick({ kind: "messages", key })} />}
                         </div>
                       </div>
                       {x.shot && <Notes shot={x.shot} keys={keys} />}
@@ -248,7 +270,7 @@ function Live(p: { id: string; live: ProjectView["live"][number]; scene: string;
       if (e.source !== frame.current?.contentWindow) return;
       const m = e.data as LiveMessage;
       if (m?.type === "gera:ready") setReady((n) => n + 1);
-      if (m?.type === "gera:shown" && m.id === sent.current) p.onShown(p.id, settle({ width: m.width, height: m.height, uses: m.uses }));
+      if (m?.type === "gera:shown" && m.id === sent.current && m.width > 0) p.onShown(p.id, settle({ width: m.width, height: m.height, uses: m.uses }));
     };
     addEventListener("message", hear);
     return () => removeEventListener("message", hear);

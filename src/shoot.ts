@@ -42,9 +42,13 @@ export class Camera {
     );
   }
 
-  /** 撮れたものから順に返す。`stopped` が真になったら、残りは撮らない */
-  async *shoot(edits: Edits, targets: Target[], dir: string, stopped: () => boolean = () => false): AsyncGenerator<Frame> {
-    const copy = resolve(withEdits((await this.project.read()).copy, edits));
+  /** 保存してある文言の、呼び名を埋めた文 */
+  async texts(edits?: Edits) {
+    return resolve(withEdits((await this.project.read()).copy, edits));
+  }
+
+  /** `copy`(呼び名を埋めた文)で撮り、撮れたものから順に返す。`stopped` が真になったら、残りは撮らない */
+  async *shoot(copy: Record<string, string>, targets: Target[], dir: string, stopped: () => boolean = () => false): AsyncGenerator<Frame> {
     for (const t of targets) {
       if (stopped()) return;
       const size = this.project.config.scenes.find((s) => s.name === t.scene)?.sizes.find((z) => z.name === t.size);

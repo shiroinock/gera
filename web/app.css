@@ -54,11 +54,10 @@ main { overflow: auto; padding: 20px 24px 60px; }
 main section { margin-bottom: 32px; }
 main h2 { font-size: 15px; margin-bottom: 10px; }
 .frames { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
-figure { max-width: 100%; }
 figcaption { display: flex; gap: 8px; margin-bottom: 6px; }
 figcaption span { color: var(--soft); }
 .pair { display: flex; gap: 10px; }
-.paper { position: relative; max-width: 100%; background: var(--paper); box-shadow: 0 0 0 1px var(--line); overflow: clip; }
+.paper { position: relative; flex: none; background: var(--paper); box-shadow: 0 0 0 1px var(--line); overflow: clip; }
 .old { opacity: .75; }
 .paper img, iframe { display: block; width: 100%; height: 100%; border: 0; }
 .old img { height: auto; }

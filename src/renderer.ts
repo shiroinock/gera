@@ -3,6 +3,8 @@ import { createInterface } from "node:readline";
 import type { Ready, RenderReply, RenderRequest, Shot } from "./protocol.ts";
 import { settle } from "./protocol.ts";
 
+/** 1枚を待つ時間(ミリ秒)。過ぎたら、固まったとみなして止める */
+const PATIENCE = 30_000;
 /** 立ち上がれなかったレンダラーを、次に立ててみるまで(ミリ秒) */
 const RETRY = 3000;
 
@@ -70,8 +72,12 @@ export class Headless {
         const w = this.waiting.get(r?.id);
         if (!w) return this.log(l);
         this.waiting.delete(r.id);
-        if ("error" in r) w.no(new Error(r.error));
-        else w.ok(settle(r));
+        if ("error" in r) return w.no(new Error(r.error));
+        try {
+          w.ok(settle(r));
+        } catch {
+          w.no(new Error(`レンダラーの答えの形が違う:${l.slice(0, 200)}`));
+        }
       });
     }));
   }
@@ -81,7 +87,17 @@ export class Headless {
     const id = this.next++;
     return new Promise((ok, no) => {
       if (!this.child?.stdin) return no(new Error("レンダラーが終わった"));
-      this.waiting.set(id, { ok, no });
+      const child = this.child;
+      const timer = setTimeout(() => {
+        this.waiting.delete(id);
+        no(new Error(`レンダラーが ${PATIENCE / 1000} 秒答えない`));
+        child.kill();
+      }, PATIENCE);
+      const done = <T,>(f: (v: T) => void) => (v: T) => {
+        clearTimeout(timer);
+        f(v);
+      };
+      this.waiting.set(id, { ok: done(ok), no: done(no) });
       this.child.stdin.write(`${JSON.stringify({ id, ...req })}\n`);
     });
   }
