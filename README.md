@@ -10,7 +10,14 @@ UI の文言を、**使われている画面を見ながら**校正するアプ�
 
 ## 試す
 
-Node 22.18 以上が要る(`nix develop` で入る)。
+Nix があれば、取ってこなくても見本を開ける(Nix の置き場は書き込めないので、保存はできない)。
+
+```sh
+nix build github:shiroinock/gera -o gera
+./gera/bin/gera serve ./gera/lib/gera/examples/garenne   # http://127.0.0.1:4372/
+```
+
+保存まで試すときや、手を入れるときは、リポジトリを取ってくる。Node 22.18 以上が要る(`nix develop` で入る)。
 
 ```sh
 nix develop                                   # Nix を使わないなら、Node を自分で入れる
