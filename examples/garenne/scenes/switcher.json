@@ -1,0 +1,126 @@
+{
+  "sessions": [
+    {
+      "agent": "claude",
+      "cwd": "~/work",
+      "id": "claude-a",
+      "pty": "claude-a",
+      "pty_sock": "",
+      "role": "desk",
+      "started_ms": 1767225600000,
+      "state": "running",
+      "status": {
+        "arrived": 0,
+        "held": false,
+        "read": 0,
+        "session": "claude-a"
+      }
+    },
+    {
+      "agent": "claude",
+      "cwd": "~/work/shop",
+      "id": "claude-b",
+      "pty": "claude-b",
+      "pty_sock": "",
+      "role": "lead",
+      "started_ms": 1767225600000,
+      "state": "running",
+      "status": {
+        "arrived": 2,
+        "held": false,
+        "read": 0,
+        "session": "claude-b"
+      },
+      "activity": {
+        "state": "blocked",
+        "kind": "permission",
+        "msg": "テストを流してよいか"
+      }
+    },
+    {
+      "agent": "codex",
+      "cwd": "~/work/shop",
+      "id": "codex-c",
+      "pty": "codex-c",
+      "pty_sock": "",
+      "role": "implement",
+      "started_ms": 1767225600000,
+      "state": "running",
+      "status": {
+        "arrived": 0,
+        "held": false,
+        "read": 0,
+        "session": "codex-c"
+      },
+      "activity": {
+        "state": "working",
+        "msg": "検索の並び順を直している"
+      }
+    },
+    {
+      "agent": "claude",
+      "cwd": "~/work/notes",
+      "id": "claude-d",
+      "pty": "claude-d",
+      "pty_sock": "",
+      "role": "lead",
+      "started_ms": 1767225600000,
+      "state": "running",
+      "status": {
+        "arrived": 0,
+        "held": false,
+        "read": 0,
+        "session": "claude-d"
+      },
+      "activity": {
+        "state": "done"
+      }
+    }
+  ],
+  "tasks": [
+    {
+      "id": "t-1",
+      "lead": "claude-b",
+      "sessions": [
+        "claude-b",
+        "codex-c"
+      ],
+      "title": "お店の検索で、並び順を選べるようにする",
+      "prs": {
+        "merged": 1,
+        "open": [
+          "#12"
+        ],
+        "total": 2
+      }
+    },
+    {
+      "id": "t-2",
+      "lead": "claude-d",
+      "sessions": [
+        "claude-d"
+      ],
+      "title": "メモの書き出しを速くする",
+      "prs": {
+        "merged": 0,
+        "open": [],
+        "total": 1
+      }
+    }
+  ],
+  "asks": [
+    {
+      "choices": [],
+      "id": "q-1",
+      "question": "並び順の初めの値は、どうするか",
+      "task": "t-1"
+    },
+    {
+      "choices": [],
+      "human": true,
+      "id": "q-2",
+      "question": "書き出しの形を変えてよいか",
+      "task": "t-2"
+    }
+  ]
+}

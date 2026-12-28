@@ -1,0 +1,9 @@
+{
+  "name": "試し",
+  "copy": "copy.json",
+  "scenes": [
+    { "name": "home", "title": "はじめ", "sizes": [{ "name": "広い", "width": 200, "height": 100 }, { "name": "狭い", "width": 60, "height": 100 }] },
+    { "name": "about", "title": "説明", "sizes": [{ "name": "広い", "width": 200, "height": 100 }] }
+  ],
+  "renderers": [{ "name": "fake", "type": "headless", "command": ["node", "renderer.mjs"] }]
+}

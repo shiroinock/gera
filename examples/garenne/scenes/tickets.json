@@ -1,0 +1,172 @@
+{
+  "sessions": [
+    {
+      "agent": "claude",
+      "cwd": "~/work",
+      "id": "claude-a",
+      "pty": "claude-a",
+      "pty_sock": "",
+      "role": "desk",
+      "started_ms": 1767225600000,
+      "state": "running",
+      "status": {
+        "arrived": 0,
+        "held": false,
+        "read": 0,
+        "session": "claude-a"
+      }
+    },
+    {
+      "agent": "claude",
+      "cwd": "~/work/shop",
+      "id": "claude-b",
+      "pty": "claude-b",
+      "pty_sock": "",
+      "role": "lead",
+      "started_ms": 1767225600000,
+      "state": "running",
+      "status": {
+        "arrived": 2,
+        "held": false,
+        "read": 0,
+        "session": "claude-b"
+      },
+      "activity": {
+        "state": "blocked",
+        "kind": "permission",
+        "msg": "テストを流してよいか"
+      }
+    },
+    {
+      "agent": "codex",
+      "cwd": "~/work/shop",
+      "id": "codex-c",
+      "pty": "codex-c",
+      "pty_sock": "",
+      "role": "implement",
+      "started_ms": 1767225600000,
+      "state": "running",
+      "status": {
+        "arrived": 0,
+        "held": false,
+        "read": 0,
+        "session": "codex-c"
+      },
+      "activity": {
+        "state": "working",
+        "msg": "検索の並び順を直している"
+      }
+    },
+    {
+      "agent": "claude",
+      "cwd": "~/work/notes",
+      "id": "claude-d",
+      "pty": "claude-d",
+      "pty_sock": "",
+      "role": "lead",
+      "started_ms": 1767225600000,
+      "state": "running",
+      "status": {
+        "arrived": 0,
+        "held": false,
+        "read": 0,
+        "session": "claude-d"
+      },
+      "activity": {
+        "state": "done"
+      }
+    }
+  ],
+  "tasks": [
+    {
+      "id": "t-1",
+      "lead": "claude-b",
+      "sessions": [
+        "claude-b",
+        "codex-c"
+      ],
+      "title": "お店の検索で、並び順を選べるようにする",
+      "prs": {
+        "merged": 1,
+        "open": [
+          "#12"
+        ],
+        "total": 2
+      }
+    },
+    {
+      "id": "t-2",
+      "lead": "claude-d",
+      "sessions": [
+        "claude-d"
+      ],
+      "title": "メモの書き出しを速くする",
+      "prs": {
+        "merged": 0,
+        "open": [],
+        "total": 1
+      }
+    }
+  ],
+  "board": {
+    "repos": [
+      "/work/shop"
+    ],
+    "routines": [],
+    "tickets": [
+      {
+        "id": "tk-1",
+        "by": "copy:writer.desk",
+        "created_ms": 1767225600000,
+        "moved_ms": 1767227400000,
+        "priority": "normal",
+        "repo": "/work/shop",
+        "state": "candidate",
+        "title": "検索の結果を、お気に入りに入れられるようにする",
+        "waiting": [],
+        "body": "並び順を直しているときに気付いた。"
+      },
+      {
+        "id": "tk-2",
+        "by": "copy:writer.desk",
+        "created_ms": 1767225600000,
+        "moved_ms": 1767227400000,
+        "priority": "high",
+        "repo": "/work/shop",
+        "state": "todo",
+        "title": "在庫の無い商品を、一覧の下にまとめる",
+        "waiting": [
+          "お店の検索で、並び順を選べるようにする"
+        ]
+      },
+      {
+        "id": "tk-3",
+        "by": "copy:writer.desk",
+        "created_ms": 1767225600000,
+        "moved_ms": 1767227400000,
+        "priority": "normal",
+        "repo": "/work/shop",
+        "state": "assigned",
+        "title": "お店の検索で、並び順を選べるようにする",
+        "waiting": [],
+        "body": "新しい順・安い順・人気順を選べるようにする。",
+        "task": "t-1",
+        "task_title": "お店の検索で、並び順を選べるようにする"
+      },
+      {
+        "id": "tk-4",
+        "by": "copy:writer.desk",
+        "created_ms": 1767225600000,
+        "moved_ms": 1767227400000,
+        "priority": "normal",
+        "repo": "/work/shop",
+        "state": "assigned",
+        "title": "メモの書き出しを速くする",
+        "waiting": [],
+        "task": "t-2",
+        "task_title": "メモの書き出しを速くする"
+      }
+    ]
+  },
+  "cancelling": "tk-3"
+}
