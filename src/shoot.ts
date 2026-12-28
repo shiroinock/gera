@@ -1,0 +1,68 @@
+import { join } from "node:path";
+import { type Edits, resolve, withEdits } from "./copy.ts";
+import type { Project } from "./project.ts";
+import type { Shot } from "./protocol.ts";
+import { Headless } from "./renderer.ts";
+
+/** どのレンダラーで、どのシーンを、どの幅で */
+export interface Target {
+  renderer: string;
+  scene: string;
+  size: string;
+}
+
+export interface Frame extends Target, Shot {
+  /** 画像のファイル(撮れなかったら無し) */
+  file?: string;
+  /** レンダラーの中で使った時間(ミリ秒) */
+  ms?: Record<string, number>;
+  /** 頼んでから答えが返るまで(ミリ秒) */
+  took: number;
+  error?: string;
+}
+
+export const idOf = (t: Target) => `${t.renderer}/${t.scene}/${t.size}`;
+
+/** プロジェクトのヘッドレスのレンダラーを持ち、頼まれた画面を撮る */
+export class Camera {
+  readonly headless = new Map<string, Headless>();
+  readonly project: Project;
+  private count = 0;
+
+  constructor(project: Project, log?: (line: string) => void) {
+    this.project = project;
+    for (const r of project.config.renderers) {
+      if (r.type === "headless") this.headless.set(r.name, new Headless(r.command, project.dir, log && ((l) => log(`[${r.name}] ${l}`))));
+    }
+  }
+
+  targets(): Target[] {
+    return [...this.headless.keys()].flatMap((renderer) =>
+      this.project.config.scenes.flatMap((s) => s.sizes.map((z) => ({ renderer, scene: s.name, size: z.name }))),
+    );
+  }
+
+  /** 撮れたものから順に返す。`stopped` が真になったら、残りは撮らない */
+  async *shoot(edits: Edits, targets: Target[], dir: string, stopped: () => boolean = () => false): AsyncGenerator<Frame> {
+    const copy = resolve(withEdits((await this.project.read()).copy, edits));
+    for (const t of targets) {
+      if (stopped()) return;
+      const size = this.project.config.scenes.find((s) => s.name === t.scene)?.sizes.find((z) => z.name === t.size);
+      const r = this.headless.get(t.renderer);
+      if (!size || !r) throw new Error(`「${idOf(t)}」は、gera.json に無い`);
+      const { width, height } = size;
+      const at = performance.now();
+      const file = join(dir, `${t.renderer}-${t.scene}-${width}x${height}-${++this.count}.png`);
+      try {
+        const got = await r.render({ scene: t.scene, width, height, copy, out: file });
+        yield { ...t, width: got.width, height: got.height, uses: got.uses, ms: got.ms, file, took: performance.now() - at };
+      } catch (e) {
+        yield { ...t, width, height, uses: [], took: performance.now() - at, error: (e as Error).message };
+      }
+    }
+  }
+
+  stop() {
+    for (const r of this.headless.values()) r.stop();
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "name": "garenne",
+  "copy": "copy.json",
+  "scenes": [
+    {
+      "name": "inbox",
+      "title": "知らせ",
+      "sizes": [
+        {
+          "name": "広い",
+          "width": 420,
+          "height": 620
+        },
+        {
+          "name": "狭い",
+          "width": 300,
+          "height": 680
+        }
+      ]
+    },
+    {
+      "name": "switcher",
+      "title": "⌘P の切り替え",
+      "sizes": [
+        {
+          "name": "広い",
+          "width": 760,
+          "height": 560
+        },
+        {
+          "name": "狭い",
+          "width": 420,
+          "height": 560
+        }
+      ]
+    },
+    {
+      "name": "tickets",
+      "title": "チケット",
+      "sizes": [
+        {
+          "name": "広い",
+          "width": 420,
+          "height": 900
+        },
+        {
+          "name": "狭い",
+          "width": 300,
+          "height": 960
+        }
+      ]
+    }
+  ],
+  "renderers": [
+    {
+      "name": "swiftui",
+      "type": "headless",
+      "command": [
+        "node",
+        "swiftui/run.mjs"
+      ]
+    },
+    {
+      "name": "react",
+      "type": "live",
+      "files": "react/dist"
+    }
+  ]
+}

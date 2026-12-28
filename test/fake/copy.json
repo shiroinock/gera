@@ -1,0 +1,11 @@
+{
+  "gera": 1,
+  "terms": {
+    "desk": { "text": "窓口" }
+  },
+  "messages": {
+    "home.title": { "text": "{@desk}に届いた", "where": "はじめ", "when": "開いたとき" },
+    "home.lead": { "text": "{n} 件", "where": "はじめ", "when": "開いたとき", "args": { "n": { "note": "件数", "example": "3" } } },
+    "about.title": { "text": "説明", "where": "説明", "when": "開いたとき" }
+  }
+}
