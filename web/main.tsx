@@ -1,8 +1,10 @@
-import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { type Copy, type Edits, type Message, parse, resolve, termsOf, withEdits } from "../src/copy.ts";
-import { type LiveMessage, type LiveShow, type Shot, settle, type Use } from "../src/protocol.ts";
 import type { ProjectView } from "../src/server.ts";
+import { Board, type BoardHandle } from "./board.tsx";
+import { layout } from "./layout.ts";
+import { find, placesOf } from "./places.ts";
 import { type Taken, type Texts, useShots, uses } from "./shots.ts";
 
 type Pick = { kind: "terms" | "messages"; key: string };
@@ -21,7 +23,8 @@ function App({ initial }: { initial: ProjectView }) {
   const [query, setQuery] = useState("");
   const [onlyCut, setOnlyCut] = useState(false);
   const [failure, setFailure] = useState<string>();
-  const [live, setLive] = useState<Record<string, Shot>>({});
+  const [onlyLost, setOnlyLost] = useState(false);
+  const board = useRef<BoardHandle>(null);
 
   const copy = useMemo(() => withEdits(project.copy, edits), [project, edits]);
   // 書きかけで文が壊れているあいだは、最後に読めた文のまま見せる
@@ -44,15 +47,25 @@ function App({ initial }: { initial: ProjectView }) {
 
   // 見比べるための、打ち替える前の画面
   const [before, setBefore] = useState<Record<string, Taken>>({});
-  const { frames, busy, error, speed } = useShots(project, texts, keys, () => Object.values(before).flatMap((f) => f.image ?? []));
+  const { frames, busy, error, speed } = useShots(
+    project,
+    texts,
+    // 見えている場面・選んでいる文の場面から先に
+    (id, f) => (board.current?.seen().has(id) ? 0 : 2) + (uses(f, keys) ? 0 : 1),
+    () => Object.values(before).flatMap((f) => f.image ?? []),
+  );
   const untouched = !Object.keys(edits.terms).length && !Object.keys(edits.messages).length;
   useEffect(() => {
     if (untouched && !busy) setBefore(frames);
   }, [untouched, busy, frames]);
 
-  const all = useMemo(() => [...Object.values(frames), ...Object.values(live)], [frames, live]);
-  const count = (k: ReadonlySet<string>) => all.filter((s) => uses(s, k)).length;
-  const cut = useMemo(() => new Set(all.flatMap((s) => s.uses.filter((u) => u.cut).map((u) => u.key))), [all]);
+  const plan = useMemo(() => layout(project, compare), [project.scenes, compare]);
+  const shot = useMemo(() => Object.fromEntries(Object.entries(frames).filter(([, f]) => !f.error)), [frames]);
+  const found = useMemo(() => find(shot), [shot]);
+  const places = useMemo(() => (keys.size ? plan.frames.flatMap((f) => placesOf(f.id, shot[f.id]).filter((q) => keys.has(q.key))) : []), [plan, shot, keys]);
+  const cut = useMemo(() => new Set([...found].filter(([, f]) => f.cut).map(([k]) => k)), [found]);
+  /** どの場面にも出ていない文(使ってはいるが、写っていないものも) */
+  const lost = useMemo(() => new Set(Object.keys(copy.messages).filter((k) => !found.get(k)?.places)), [found, copy]);
 
   const reset = () => {
     setFailure(undefined);
@@ -95,27 +108,31 @@ function App({ initial }: { initial: ProjectView }) {
     return () => removeEventListener("beforeunload", ask);
   }, [untouched]);
 
-  const onLive = useCallback((id: string, s: Shot) => setLive((l) => ({ ...l, [id]: s })), []);
-
   const q = query.trim().toLowerCase();
   const hit = (...s: (string | undefined)[]) => !q || s.some((x) => x?.toLowerCase().includes(q));
   // 直している途中のものは、絞り込みから外れても残す(書く欄が消えないように)
   const isPicked = (kind: Pick["kind"], key: string) => pick?.kind === kind && pick.key === key;
-  const terms = Object.entries(copy.terms).filter(([k, t]) => isPicked("terms", k) || (!onlyCut && hit(k, t.text, t.note)));
-  const messages = Object.entries(copy.messages).filter(([k, m]) => isPicked("messages", k) || ((!onlyCut || cut.has(k)) && hit(k, texts[k], m.where, m.when)));
+  const terms = Object.entries(copy.terms).filter(([k, t]) => isPicked("terms", k) || (!onlyCut && !onlyLost && hit(k, t.text, t.note)));
+  const messages = Object.entries(copy.messages).filter(([k, m]) => isPicked("messages", k) || ((!onlyCut || cut.has(k)) && (!onlyLost || lost.has(k)) && hit(k, texts[k], m.where, m.when)));
   const edited = Object.keys(edits.terms).length + Object.keys(edits.messages).length;
+
+  // 画面の中の文を押して選んだら、一覧のほうを送って見せる
+  const here = useRef<HTMLLIElement>(null);
+  useEffect(() => void here.current?.scrollIntoView({ block: "nearest" }), [pick]);
 
   const item = (p: Pick, text: string, note: string) => {
     const on = pick?.kind === p.kind && pick.key === p.key;
     const mine = p.kind === "messages" ? new Set([p.key]) : new Set(Object.entries(copy.messages).filter(([, m]) => termsOf(m).includes(p.key)).map(([k]) => k));
-    const n = count(mine);
+    const got = [...mine].flatMap((k) => found.get(k) ?? []);
+    const n = got.reduce((a, f) => a + f.places, 0);
+    const where = n ? `${n} か所・${new Set(got.flatMap((f) => [...f.frames])).size} 場面` : got.length ? "使っているが、写っていない" : busy ? "" : "どの場面にも出ていない";
     return (
-      <li key={`${p.kind}/${p.key}`} className={on ? "on" : ""}>
+      <li key={`${p.kind}/${p.key}`} ref={on ? here : undefined} className={on ? "on" : ""}>
         <button className="pick" aria-expanded={on} onClick={() => setPick(on ? undefined : p)}>
           <span className={Object.hasOwn(edits[p.kind], p.key) ? "text edited" : "text"}>{text || "(空)"}</span>
           <span className="meta">
             {[...mine].some((k) => cut.has(k)) && <b className="cut">切れた</b>}
-            <span>{n ? `${n} 画面` : "どの画面にも出ていない"}</span>
+            <span>{where}</span>
             {p.kind === "messages" && <span className="where">{copy.messages[p.key]!.where}</span>}
           </span>
         </button>
@@ -139,6 +156,7 @@ function App({ initial }: { initial: ProjectView }) {
         <div className="find">
           <input type="search" placeholder="文・キー・出る場所で探す" aria-label="文言を探す" value={query} onChange={(e) => setQuery(e.target.value)} />
           <label><input type="checkbox" checked={onlyCut} onChange={(e) => setOnlyCut(e.target.checked)} />切れた文だけ({cut.size})</label>
+          <label><input type="checkbox" checked={onlyLost} onChange={(e) => setOnlyLost(e.target.checked)} />どの場面にも出ていない文だけ({lost.size})</label>
         </div>
         {terms.length > 0 && <h2>呼び名</h2>}
         <ul>{terms.map(([key, t]) => item({ kind: "terms", key }, t.text, t.note ?? ""))}</ul>
@@ -147,53 +165,23 @@ function App({ initial }: { initial: ProjectView }) {
         {!terms.length && !messages.length && <p className="none">当てはまる文が無い</p>}
       </nav>
       <main>
-        {pick && !count(keys) && !busy && <p className="none">この文は、用意したどのシーンにも出ていない。出る場面のシーンを足すと、ここに並ぶ</p>}
-        {project.scenes.map((s) => {
-          const shown = [
-            ...project.headless.flatMap((r) => s.sizes.map((z) => ({ renderer: r, size: z, live: undefined }))),
-            ...project.live.flatMap((l) => s.sizes.map((z) => ({ renderer: l.name, size: z, live: l }))),
-          ].map((x) => {
-            const id = `${x.renderer}/${s.name}/${x.size.name}`;
-            const shot: Shot | undefined = x.live ? live[id] : frames[id];
-            // はじめから撮れていないものは、どの文が出るか分からないので隠さない
-            const unknown = !x.live && !!frames[id]?.error && !frames[id].uses.length;
-            return { ...x, id, shot, hidden: !!pick && !uses(shot, keys) && !unknown };
-          });
-          return (
-            <section key={s.name} hidden={shown.every((x) => x.hidden)}>
-              <h2>{s.title}</h2>
-              <div className="frames">
-                {shown.map((x) => {
-                  const taken = frames[x.id];
-                  const old = before[x.id];
-                  return (
-                    <figure key={x.id} hidden={x.hidden}>
-                      <figcaption>{x.size.name}<span>{x.size.width} 点 · {x.renderer}{x.live ? "(動いている画面)" : ""}</span></figcaption>
-                      <div className="pair">
-                        {compare && !x.live && old?.image && old !== taken && (
-                          <div className="paper old" style={{ width: x.size.width }}><img src={old.image} alt="打ち替える前" /></div>
-                        )}
-                        <div className="paper" style={{ width: x.size.width, aspectRatio: `${x.size.width} / ${x.size.height}` }}>
-                          {x.live ? (
-                            <Live id={x.id} live={x.live} scene={s.name} texts={texts} onShown={onLive} />
-                          ) : taken?.error ? (
-                            <pre>{taken.error}</pre>
-                          ) : taken?.image ? (
-                            <img src={taken.image} alt={`${s.title}(${x.size.name})`} />
-                          ) : (
-                            <p className="wait">撮っている…</p>
-                          )}
-                          {x.shot && !taken?.error && <Marks shot={x.shot} keys={keys} copy={copy} onPick={(key) => setPick({ kind: "messages", key })} />}
-                        </div>
-                      </div>
-                      {x.shot && <Notes shot={x.shot} keys={keys} />}
-                    </figure>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })}
+        {pick && !places.length && !busy && (
+          <p className="none">{[...keys].some((k) => found.has(k)) ? "この文は、使っている場面はあるが、どの絵にも写っていない(触ると出る説明など)。開いた状態の場面を足すと、出る" : "この文は、どの場面にも出ていない。出る場面を足すと、光る"}</p>
+        )}
+        <Board
+          ref={board}
+          plan={plan}
+          project={project}
+          frames={frames}
+          before={before}
+          copy={copy}
+          texts={texts}
+          keys={keys}
+          picked={pick && `${pick.kind}/${pick.key}`}
+          places={places}
+          onPick={(key) => setPick({ kind: "messages", key })}
+          onClear={() => setPick(undefined)}
+        />
       </main>
     </div>
   );
@@ -224,64 +212,6 @@ function Editor(p: { pick: Pick; copy: Copy; saved: Copy; note: string; broken?:
       </dl>
     </div>
   );
-}
-
-/** 画像の上に重ねる、文の場所。押すと、その文を選ぶ */
-function Marks({ shot, keys, copy, onPick }: { shot: Shot; keys: ReadonlySet<string>; copy: Copy; onPick: (key: string) => void }) {
-  const place = (b: Use["boxes"][number]): CSSProperties => ({
-    left: `${(b.x / shot.width) * 100}%`,
-    top: `${(b.y / shot.height) * 100}%`,
-    width: `${(b.w / shot.width) * 100}%`,
-    height: `${(b.h / shot.height) * 100}%`,
-  });
-  return shot.uses.flatMap((u) =>
-    u.boxes.map((b, i) => (
-      <button
-        key={`${u.key}/${i}`}
-        className={`mark${keys.has(u.key) ? " hit" : ""}${b.cut ? " bad" : ""}`}
-        style={place(b)}
-        title={copy.messages[u.key]?.text ?? u.key}
-        aria-label={`「${copy.messages[u.key]?.text ?? u.key}」を直す`}
-        tabIndex={-1}
-        onClick={() => onPick(u.key)}
-      />
-    )),
-  );
-}
-
-function Notes({ shot, keys }: { shot: Shot; keys: ReadonlySet<string> }) {
-  const cuts = shot.uses.filter((u) => u.cut && (!keys.size || keys.has(u.key))).length;
-  const mine = shot.uses.filter((u) => keys.has(u.key));
-  return (
-    <>
-      {cuts > 0 && <p className="cut">切れた文が {cuts} つある</p>}
-      {mine.length > 0 && mine.every((u) => !u.boxes.length) && <p>この絵には写っていない(ポインタを置いたときの説明か、スクロールした先に出る)</p>}
-    </>
-  );
-}
-
-/** 動いている画面。文を送ると、その場で描き替わる */
-function Live(p: { id: string; live: ProjectView["live"][number]; scene: string; texts: Texts; onShown: (id: string, s: Shot) => void }) {
-  const frame = useRef<HTMLIFrameElement>(null);
-  const [ready, setReady] = useState(0);
-  const sent = useRef(0);
-  useEffect(() => {
-    const hear = (e: MessageEvent) => {
-      if (e.source !== frame.current?.contentWindow) return;
-      const m = e.data as LiveMessage;
-      if (m?.type === "gera:ready") setReady((n) => n + 1);
-      if (m?.type === "gera:shown" && m.id === sent.current && m.width > 0) p.onShown(p.id, settle({ width: m.width, height: m.height, uses: m.uses }));
-    };
-    addEventListener("message", hear);
-    return () => removeEventListener("message", hear);
-  }, [p.id, p.onShown]);
-  useLayoutEffect(() => {
-    if (!ready) return;
-    const m: LiveShow = { type: "gera:show", id: ++sent.current, scene: p.scene, copy: p.texts };
-    frame.current?.contentWindow?.postMessage(m, "*");
-  }, [ready, p.scene, p.texts]);
-  // gera が出すものは、gera の画面には触れない別の場所として動かす
-  return <iframe ref={frame} src={p.live.src} title={p.id} sandbox={p.live.sandboxed ? "allow-scripts" : undefined} />;
 }
 
 const root = createRoot(document.getElementById("root")!);

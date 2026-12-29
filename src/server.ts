@@ -4,15 +4,17 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, extname, join, resolve, sep } from "node:path";
 import { type Edits, check, resolve as resolveCopy, withEdits } from "./copy.ts";
-import { Conflict, type Project } from "./project.ts";
+import { Conflict, draws, type Project, type RendererConfig, type Usecase } from "./project.ts";
 import { Camera, type Frame, type Target } from "./shoot.ts";
 
 /** 画面が読む、プロジェクトの様子 */
 export interface ProjectView {
   name: string;
   scenes: Project["config"]["scenes"];
-  headless: string[];
-  live: { name: string; src: string; sandboxed: boolean }[];
+  usecases: Usecase[];
+  /** `scenes` は、描けるシーンの名前 */
+  headless: { name: string; scenes: string[] }[];
+  live: { name: string; scenes: string[]; src: string; sandboxed: boolean }[];
   copy: Awaited<ReturnType<Project["read"]>>["copy"];
   version: string;
   problems: string[];
@@ -73,12 +75,14 @@ export async function serve(project: Project, web: string, port: number, log: (l
 
   async function view(): Promise<ProjectView> {
     const { copy, version } = await project.read();
-    const { name, scenes } = project.config;
+    const { name, scenes, usecases = [], renderers } = project.config;
+    const can = (r: RendererConfig) => scenes.filter((s) => draws(r, s.name)).map((s) => s.name);
     return {
       name,
       scenes,
-      headless: [...camera.headless.keys()],
-      live: live.map((r) => ({ name: r.name, src: r.url ?? `/live/${r.name}/index.html`, sandboxed: !r.url })),
+      usecases,
+      headless: renderers.filter((r) => r.type === "headless").map((r) => ({ name: r.name, scenes: can(r) })),
+      live: live.map((r) => ({ name: r.name, scenes: can(r), src: r.url ?? `/live/${r.name}/index.html`, sandboxed: !r.url })),
       copy,
       version,
       problems: check(copy),

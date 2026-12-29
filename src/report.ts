@@ -25,7 +25,7 @@ figure{margin:0}figure div{position:relative;overflow:hidden}img{width:100%;disp
 i{position:absolute;outline:2px solid #d9381e;background:#d9381e33}ul{padding-left:1.2em;color:#b02a12}code{color:#666}
 </style>
 <h1>${esc(config.name)}</h1>
-${config.scenes.map((s) => `<h2>${esc(s.title)}</h2><section>${frames.filter((f) => f.scene === s.name).map(figure).join("")}</section>`).join("\n")}
+${config.scenes.filter((s) => frames.some((f) => f.scene === s.name)).map((s) => `<h2>${esc(s.title)}</h2><section>${frames.filter((f) => f.scene === s.name).map(figure).join("")}</section>`).join("\n")}
 </html>
 `;
 }

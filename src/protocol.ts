@@ -8,6 +8,10 @@ export interface Box {
   h: number;
   /** この場所の文が「…」で省かれたか、入りきらずに切れた */
   cut?: boolean;
+  /** 前の場所の続き(行が分かれたときの、2行目から) */
+  more?: boolean;
+  /** その場所に出した、差し込む値まで埋めた文(行が分かれたら、はじめの行に全文)。撮り直すまでの仮の描き替えに使う */
+  text?: string;
 }
 
 /** 1つのキーの文が、どこに出たか */
@@ -55,7 +59,8 @@ export interface LiveShow {
 }
 
 /** リアルタイムの型:動いている画面から、アプリへ */
-export type LiveMessage = { type: "gera:ready"; scenes: string[] } | ({ type: "gera:shown"; id: number } & Shot);
+export type LiveMessage = { type: "gera:ready"; scenes: string[] } | ({ type: "gera:shown"; id: number; picture?: string } & Shot);
+//  picture:いまの画面を写した、1つで完結する SVG。縮めて並べるときに、動いている画面の代わりに使う
 
 /** 端が画像の外に出たら切れたとみなす、ゆとり(点) */
 const SLACK = 1;
