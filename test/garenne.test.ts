@@ -10,7 +10,8 @@ const dir = join(import.meta.dirname, "../examples/garenne");
 test("garenne の例の文言に食い違いが無く、引いているキーが全部ある", async () => {
   const { copy } = await (await Project.open(dir)).read();
   assert.deepEqual(check(copy), []);
-  const files = ["react/app.tsx", ...(await readdir(join(dir, "swiftui"))).map((f) => `swiftui/${f}`)];
+  const react = (await readdir(join(dir, "react"))).filter((f) => f.endsWith(".tsx"));
+  const files = [...react.map((f) => `react/${f}`), ...(await readdir(join(dir, "swiftui"))).map((f) => `swiftui/${f}`)];
   const src = (await Promise.all(files.map((f) => readFile(join(dir, f), "utf8")))).join("\n");
   const known = new Set(Object.keys(copy.messages));
   const used = new Set([...src.matchAll(/"((?:role|writer|action|inbox|notice|switcher|flow|session|activity|board|ticket)\.[A-Za-z.]+[A-Za-z])"/g)].map((m) => m[1]!));

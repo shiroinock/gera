@@ -13,21 +13,48 @@ export interface Scene {
   name: string;
   title: string;
   sizes: Size[];
+  /** 重ねた画面(メニュー・説明・通知)なら、開く前のシーンの名前。キャンバスでは、そのシーンの下に並ぶ */
+  over?: string;
 }
 
-export type RendererConfig =
-  | { name: string; type: "headless"; command: string[] }
+/** 使う人の操作の1つ。動画の台本やチュートリアルからも、同じ形で使う */
+export interface Step {
+  scene: string;
+  /** この場面で、人がすること */
+  do?: string;
+  /** 人が触る所。そこに出ている文のキーで指す(場所は、撮ったときに決まる) */
+  at?: string;
+}
+
+/** 使う人のすることを、操作の順に並べたもの */
+export interface Usecase {
+  name: string;
+  title: string;
+  /** 1行の説明 */
+  about: string;
+  steps: Step[];
+}
+
+/** `scenes` は、そのレンダラーが描けるシーン(無ければ全部) */
+export type RendererConfig = { name: string; scenes?: string[] } & (
+  /** `image` は、書き出す画像の形(既定は png) */
+  | { type: "headless"; command: string[]; image?: "png" | "svg" }
   /** `url` は動いている画面。`files` なら、そのフォルダの index.html を gera が出す */
-  | { name: string; type: "live"; url?: string; files?: string };
+  | { type: "live"; url?: string; files?: string }
+);
 
 export interface Config {
   name: string;
   copy: string;
   scenes: Scene[];
+  usecases?: Usecase[];
   renderers: RendererConfig[];
 }
 
 export class Conflict extends Error {}
+
+/** そのレンダラーが、そのシーンを描けるか */
+export const draws = (r: RendererConfig, scene: string) => !r.scenes || r.scenes.includes(scene);
 
 const hash = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 
@@ -53,6 +80,27 @@ export class Project {
     }
     for (const r of c.renderers) {
       if (r.type === "headless" ? !r.command?.length : !r.url && !r.files) throw new Error(`${file}:レンダラー「${r.name}」の立て方が無い`);
+    }
+    const known = new Set(c.scenes.map((s) => s.name));
+    const need = (n: string, who: string) => {
+      if (!known.has(n)) throw new Error(`${file}:${who}のシーン「${n}」が無い`);
+    };
+    for (const r of c.renderers) {
+      for (const n of r.scenes ?? []) need(n, `レンダラー「${r.name}」`);
+      // ファイル名の終わりになる
+      if (r.type === "headless" && !["png", "svg", undefined].includes(r.image)) throw new Error(`${file}:レンダラー「${r.name}」の image は、png か svg にする`);
+    }
+    for (const s of c.scenes) {
+      if (!s.over) continue;
+      need(s.over, `「${s.name}」を重ねる先`);
+      if (c.scenes.find((b) => b.name === s.over)!.over) throw new Error(`${file}:「${s.name}」を、重ねた画面「${s.over}」の上には重ねられない`);
+    }
+    const seen = new Set<string>();
+    for (const u of c.usecases ?? []) {
+      if (seen.has(u.name)) throw new Error(`${file}:同じ名前のユースケースがある(「${u.name}」)`);
+      seen.add(u.name);
+      if (!u.title || !u.about || !u.steps?.length) throw new Error(`${file}:ユースケース「${u.name}」に、題・1行の説明・場面のどれかが無い`);
+      for (const p of u.steps) need(p.scene, `ユースケース「${u.name}」`);
     }
     return new Project(dirname(file), c);
   }

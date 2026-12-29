@@ -1,5 +1,5 @@
 // アプリ(dist/)と、React の見本(examples/garenne/react/dist/)を組み立てる
-import { cp, mkdir, rm } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 
 const web = { bundle: true, minify: true, jsx: "automatic", define: { "process.env.NODE_ENV": '"production"' }, target: "es2022" } as const;
@@ -14,6 +14,9 @@ await Promise.all([
   build({ ...web, entryPoints: [`${sample}/app.tsx`], outfile: `${sample}/dist/app.js` }),
   cp("web/index.html", "dist/web/index.html"),
   cp("web/app.css", "dist/web/app.css"),
-  cp(`${sample}/index.html`, `${sample}/dist/index.html`),
-  cp(`${sample}/app.css`, `${sample}/dist/app.css`),
 ]);
+
+// 見本は、外から読めない箱(sandbox)の中で動く。別のファイルのスタイルは自分でも読めず、絵に写せないので、HTML に入れておく
+const css = await readFile(`${sample}/app.css`, "utf8");
+const html = await readFile(`${sample}/index.html`, "utf8");
+await writeFile(`${sample}/dist/index.html`, html.replace('<link rel="stylesheet" href="app.css">', () => `<style>\n${css}</style>`));

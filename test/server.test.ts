@@ -85,7 +85,17 @@ test("コマンドからも、全部のシーンを撮れる", async () => {
   assert.ok(got.every((f) => f.file && !f.error));
 });
 
-test("縦に画像の外へ出た文は、切れたと数えない", () => {
+test("見切れと省略を分け、両方あれば見切れとする", () => {
+  const box = (x: number, cut?: boolean | "ellipsis") => ({ x, y: 0, w: 50, h: 10, cut });
+  const { uses } = settle({ width: 100, height: 100, uses: [
+    { key: "short", boxes: [box(0, "ellipsis")], cut: "ellipsis" },
+    { key: "both", boxes: [box(0, "ellipsis"), box(60)], cut: "ellipsis" },
+    { key: "gone", boxes: [], cut: "ellipsis" },
+  ] });
+  assert.deepEqual(uses.map((u) => u.cut), ["ellipsis", true, "ellipsis"]);
+});
+
+test("縦に画像の外へ出た文は、見切れと数えない", () => {
   const box = (x: number, y: number) => ({ x, y, w: 50, h: 10 });
   const { uses } = settle({ width: 100, height: 100, uses: [
     { key: "below", boxes: [{ ...box(0, 200), cut: true }, box(0, 0)], cut: true },

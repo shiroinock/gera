@@ -1,69 +1,93 @@
 {
   "name": "garenne",
   "copy": "copy.json",
-  "scenes": [
+  "usecases": [
     {
-      "name": "inbox",
-      "title": "知らせ",
-      "sizes": [
-        {
-          "name": "広い",
-          "width": 420,
-          "height": 620
-        },
-        {
-          "name": "狭い",
-          "width": 300,
-          "height": 680
-        }
+      "name": "ask", "title": "窓口に頼む",
+      "about": "やりたいことを窓口に書くと、チケットの候補になる",
+      "steps": [
+        {"scene": "ask-open", "do": "窓口のペインに、頼みを書く", "at": "role.desk"},
+        {"scene": "ask-write", "do": "窓口が読むのを待つ", "at": "activity.working"},
+        {"scene": "ask-written", "do": "書かれた候補を読む", "at": "ticket.state.candidate"}
       ]
     },
     {
-      "name": "switcher",
-      "title": "⌘P の切り替え",
-      "sizes": [
-        {
-          "name": "広い",
-          "width": 760,
-          "height": 560
-        },
-        {
-          "name": "狭い",
-          "width": 420,
-          "height": 560
-        }
+      "name": "board", "title": "看板で着手を伝える",
+      "about": "候補を選ぶと、窓口がリードに渡し、担当が付く",
+      "steps": [
+        {"scene": "board-list", "do": "「選ぶ」を押す", "at": "ticket.pick"},
+        {"scene": "board-picked", "do": "担当が付くのを待つ", "at": "ticket.state.todo"},
+        {"scene": "board-taken", "do": "やめるなら「取りやめる…」を押す", "at": "ticket.cancel"}
       ]
     },
     {
-      "name": "tickets",
-      "title": "チケット",
-      "sizes": [
-        {
-          "name": "広い",
-          "width": 420,
-          "height": 900
-        },
-        {
-          "name": "狭い",
-          "width": 300,
-          "height": 960
-        }
+      "name": "talk", "title": "質問に答えてリードと話す",
+      "about": "届いた質問から、聞いてきたリードのペインへ移って答える",
+      "steps": [
+        {"scene": "talk-notice", "do": "通知を押す", "at": "notice.question"},
+        {"scene": "talk-inbox", "do": "「ペインに移る」を押す", "at": "action.goToPane"},
+        {"scene": "talk-lead", "do": "リードに答えを書く", "at": "activity.question"},
+        {"scene": "talk-answered", "do": "窓口が読んだのを確かめる", "at": "inbox.read"}
+      ]
+    },
+    {
+      "name": "split", "title": "ペインを分けて並べる",
+      "about": "仕事をしているセッションを、1つの窓に並べて見る",
+      "steps": [
+        {"scene": "split-two", "do": "リードと実装を並べる", "at": "role.implement"},
+        {"scene": "split-three", "do": "レビューも並べる", "at": "activity.permission"},
+        {"scene": "split-side", "do": "狭い窓のまま、知らせを開く", "at": "inbox.title"}
+      ]
+    },
+    {
+      "name": "switch", "title": "切り替える",
+      "about": "⌘P で、見たいセッションを探して出す",
+      "steps": [
+        {"scene": "switch-open", "do": "名前や役で探す", "at": "switcher.search"},
+        {"scene": "switch-none", "do": "言葉を変えて探し直す", "at": "switcher.noMatch"},
+        {"scene": "switch-moved", "do": "移った先で続ける", "at": "role.lead"}
+      ]
+    },
+    {
+      "name": "done", "title": "終わったものを見る",
+      "about": "終わったチケットを開き、したことを見返す",
+      "steps": [
+        {"scene": "done-folded", "do": "「全部を出す」を押す", "at": "action.showAll"},
+        {"scene": "done-open", "do": "「仕事を見る」を押す", "at": "ticket.open"}
       ]
     }
   ],
+  "scenes": [
+    {"name": "inbox", "title": "知らせ", "sizes": [{"name": "広い", "width": 420, "height": 620}, {"name": "狭い", "width": 300, "height": 680}]},
+    {"name": "switcher", "title": "⌘P の切り替え", "sizes": [{"name": "広い", "width": 760, "height": 560}, {"name": "狭い", "width": 420, "height": 560}]},
+    {"name": "tickets", "title": "チケット", "sizes": [{"name": "広い", "width": 420, "height": 900}, {"name": "狭い", "width": 300, "height": 960}]},
+    {"name": "ask-open", "title": "窓を開く", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "ask-write", "title": "頼みを書く", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "ask-written", "title": "候補が書かれる", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "board-list", "title": "候補を見る", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "board-pick-help", "title": "「選ぶ」の説明", "over": "board-list", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "board-picked", "title": "未着手になる", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "board-taken", "title": "担当が付く", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "board-cancel", "title": "取りやめの確かめ", "over": "board-taken", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "talk-notice", "title": "質問の通知", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "talk-inbox", "title": "知らせを開く", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "talk-fresh", "title": "青い点の説明", "over": "talk-inbox", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "talk-lead", "title": "リードのペイン", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "talk-answered", "title": "答えたあと", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "split-two", "title": "2つに分ける", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "split-three", "title": "3つに分ける", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "split-side", "title": "狭い窓で、知らせも出す", "sizes": [{"name": "窓", "width": 900, "height": 640}]},
+    {"name": "switch-open", "title": "切り替えを開く", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "switch-unread", "title": "数の説明", "over": "switch-open", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "switch-role", "title": "役を付けるメニュー", "over": "switch-open", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "switch-none", "title": "見つからない", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "switch-moved", "title": "移ったあと", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "done-folded", "title": "たたんである", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "done-open", "title": "全部を出す", "sizes": [{"name": "窓", "width": 1200, "height": 760}]},
+    {"name": "done-help", "title": "「仕事を見る」の説明", "over": "done-open", "sizes": [{"name": "窓", "width": 1200, "height": 760}]}
+  ],
   "renderers": [
-    {
-      "name": "swiftui",
-      "type": "headless",
-      "command": [
-        "node",
-        "swiftui/run.mjs"
-      ]
-    },
-    {
-      "name": "react",
-      "type": "live",
-      "files": "react/dist"
-    }
+    {"name": "swiftui", "type": "headless", "scenes": ["inbox", "switcher", "tickets"], "command": ["node", "swiftui/run.mjs"]},
+    {"name": "react", "type": "live", "files": "react/dist"}
   ]
 }

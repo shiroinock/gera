@@ -9,8 +9,16 @@ struct Request: Decodable {
     let id: Int, scene: String, width: Double, height: Double, copy: [String: String], out: String
 }
 
-struct Box: Encodable, Equatable { let x, y, w, h: Double; let cut: Bool }
-struct Use: Encodable, Equatable { let key: String; var boxes: [Box] = []; var cut = false }
+/// 全部は見えていないか。見切れ(途中で途切れた)は true、省略(「…」で省かれた)は "ellipsis" と答える
+enum Cut: Encodable, Equatable {
+    case no, ellipsis, clipped
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        if self == .ellipsis { try c.encode("ellipsis") } else { try c.encode(self == .clipped) }
+    }
+}
+struct Box: Encodable, Equatable { let x, y, w, h: Double; let cut: Cut }
+struct Use: Encodable, Equatable { let key: String; var boxes: [Box] = []; var cut = Cut.no }
 struct Done: Encodable { let id: Int, width, height: Double, uses: [Use], ms: [String: Double] }
 struct Failed: Encodable { let id: Int, error: String }
 struct Ready: Encodable { let gera = 1; let scenes: [String] }
@@ -45,10 +53,10 @@ final class Collector {
         if !c.keys.isEmpty { plain[c.string, default: []].formUnion(c.keys) }
     }
 
-    static func add(_ keys: Set<String>, _ boxes: [CGRect], cut: Bool) {
+    static func add(_ keys: Set<String>, _ boxes: [CGRect], cut: Cut) {
         for k in keys {
             placed[k, default: Use(key: k)].boxes += boxes.map { Box(x: $0.minX, y: $0.minY, w: $0.width, h: $0.height, cut: cut) }
-            if cut { placed[k]?.cut = true }
+            if cut == .clipped || (cut == .ellipsis && placed[k]?.cut == .no) { placed[k]?.cut = cut }
         }
     }
 
@@ -59,10 +67,10 @@ final class Collector {
             for line in f.layout {
                 // 同じ行で続く、同じキーのところを1つにまとめる
                 var last: (key: String, rect: CGRect)?
-                func flush() { if let l = last { add([l.key], [l.rect], cut: f.layout.isTruncated) }; last = nil }
+                func flush() { if let l = last { add([l.key], [l.rect], cut: f.layout.isTruncated ? .ellipsis : .no) }; last = nil }
                 for run in line {
                     guard let mark = run[CopyMark.self] else { flush(); continue }
-                    if f.layout.isTruncated { add(mark.all, [], cut: true) }
+                    if f.layout.isTruncated { add(mark.all, [], cut: .ellipsis) }
                     guard let k = mark.key else { flush(); continue }
                     let r = run.typographicBounds.rect.offsetBy(dx: at.x, dy: at.y)
                     if let l = last, l.key == k { last = (k, l.rect.union(r)) } else { flush(); last = (k, r) }
@@ -80,7 +88,7 @@ final class Collector {
             let rect = root.isFlipped ? r : CGRect(x: r.minX, y: root.bounds.height - r.maxY, width: r.width, height: r.height)
             if let f = v as? NSTextField, f.stringValue.isEmpty, let s = f.placeholderString, let keys = plain[s], let font = f.font {
                 let need = (s as NSString).size(withAttributes: [.font: font]).width
-                add(keys, [rect], cut: need > rect.width)
+                add(keys, [rect], cut: need > rect.width ? .clipped : .no)
             } else if let c = v as? NSSegmentedControl {
                 // 札ごとの幅は公開されていないので、字の幅に、余りを同じだけ足したものとみなす
                 let labels = (0..<c.segmentCount).map { c.label(forSegment: $0) ?? "" }
@@ -89,7 +97,7 @@ final class Collector {
                 let spare = (rect.width - widths.reduce(0, +)) / CGFloat(max(1, labels.count))
                 var x = rect.minX
                 for (s, w) in zip(labels, widths) {
-                    if let keys = plain[s] { add(keys, [CGRect(x: x, y: rect.minY, width: w + spare, height: rect.height)], cut: spare < 0) }
+                    if let keys = plain[s] { add(keys, [CGRect(x: x, y: rect.minY, width: w + spare, height: rect.height)], cut: spare < 0 ? .clipped : .no) }
                     x += w + spare
                 }
             }
