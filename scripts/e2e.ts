@@ -133,13 +133,13 @@ async function garenne(dev: string) {
   await p.shot("2-help");
   // どの文が出ないかは、撮れるレンダラーで変わる(macOS では SwiftUI の部品も撮れる)
   await type("input[type=search]", "");
-  await p.run("document.querySelectorAll('.find input[type=checkbox]')[1].click()");
+  await p.run("document.querySelectorAll('.find input[type=checkbox]')[2].click()");
   await wait(200);
   await must("出ていない文だけに絞れる", "document.querySelector('nav .pick') && [...document.querySelectorAll('nav li:not(.on) .pick .meta')].every(m => /どの場面にも出ていない|写っていない/.test(m.textContent))");
   await p.run("document.querySelector('nav li:not(.on) .pick').click()");
   await wait(450);
   await must("出ていない文は、そう出る", "/どの場面にも出ていない|写っていない/.test(document.querySelector('main > .none').textContent)");
-  await p.run("document.querySelectorAll('.find input[type=checkbox]')[1].click()");
+  await p.run("document.querySelectorAll('.find input[type=checkbox]')[2].click()");
 
   // 場所を送る。書く欄の中でも効く
   await key("Escape");
@@ -173,7 +173,7 @@ async function garenne(dev: string) {
   await p.until(`${status}.includes('変わった')`, "全部の場面の打ち替え");
   console.log(`窓口→ご案内と受付の係:見えている場面が ${(await p.run("window.__took")).toFixed(0)} ms。${await p.run(status)}`);
   await must("打ち替えた文が、絵の中にある", `${near}.some(i => decodeURIComponent(i.src).includes('ご案内と受付の係') || i.src.includes('/shots/'))`);
-  await must("切れた文に印が付く", "document.querySelector('nav .on .cut')?.textContent === '切れた'");
+  await must("見切れに印が付く", "document.querySelector('nav .on .cut')?.textContent === '見切れ'");
   await p.run("document.querySelector('header input[type=checkbox]').click()");
   await wait(700);
   await must("打ち替える前の絵が、並ぶ", `${near}.some(i => i.alt.includes('打ち替える前') && i.complete && i.naturalWidth)`);

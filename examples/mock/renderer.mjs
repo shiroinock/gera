@@ -20,7 +20,7 @@ function draw(name, W, H, copy) {
   const say = (key, x, y, max, size = 13, color = "#e6e6e6") => {
     const full = fill(copy[key] ?? key);
     let s = full;
-    const cut = wide(full, size) > max;
+    const cut = wide(full, size) > max && "ellipsis";
     if (cut) while (s && wide(`${s}…`, size) > max) s = s.slice(0, -1);
     if (cut) s += "…";
     const w = wide(s, size);

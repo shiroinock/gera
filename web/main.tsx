@@ -10,6 +10,10 @@ import { type Taken, type Texts, useShots, uses } from "./shots.ts";
 type Pick = { kind: "terms" | "messages"; key: string };
 
 /** 差し込む値を例で埋めた、読むための文 */
+/** 印の説明 */
+const CLIPPED = "枠からはみ出し、途中で途切れて見えている";
+const SHORT = "場所が足りず、「…」で省かれている。わざとでなければ直す";
+
 function sample(text: string | undefined, m: Message): string {
   if (text === undefined) return m.text;
   return parse(text).map((p) => ("text" in p ? p.text : "arg" in p ? (m.args?.[p.arg]?.example ?? `{${p.arg}}`) : "")).join("");
@@ -22,6 +26,7 @@ function App({ initial }: { initial: ProjectView }) {
   const [compare, setCompare] = useState(false);
   const [query, setQuery] = useState("");
   const [onlyCut, setOnlyCut] = useState(false);
+  const [onlyShort, setOnlyShort] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [onlyLost, setOnlyLost] = useState(false);
   const board = useRef<BoardHandle>(null);
@@ -63,7 +68,8 @@ function App({ initial }: { initial: ProjectView }) {
   const shot = useMemo(() => Object.fromEntries(Object.entries(frames).filter(([, f]) => !f.error)), [frames]);
   const found = useMemo(() => find(shot), [shot]);
   const places = useMemo(() => (keys.size ? plan.frames.flatMap((f) => placesOf(f.id, shot[f.id]).filter((q) => keys.has(q.key))) : []), [plan, shot, keys]);
-  const cut = useMemo(() => new Set([...found].filter(([, f]) => f.cut).map(([k]) => k)), [found]);
+  const clipped = useMemo(() => new Set([...found].filter(([, f]) => f.clipped).map(([k]) => k)), [found]);
+  const short = useMemo(() => new Set([...found].filter(([, f]) => f.short).map(([k]) => k)), [found]);
   /** どの場面にも出ていない文(使ってはいるが、写っていないものも) */
   const lost = useMemo(() => new Set(Object.keys(copy.messages).filter((k) => !found.get(k)?.places)), [found, copy]);
 
@@ -112,8 +118,8 @@ function App({ initial }: { initial: ProjectView }) {
   const hit = (...s: (string | undefined)[]) => !q || s.some((x) => x?.toLowerCase().includes(q));
   // 直している途中のものは、絞り込みから外れても残す(書く欄が消えないように)
   const isPicked = (kind: Pick["kind"], key: string) => pick?.kind === kind && pick.key === key;
-  const terms = Object.entries(copy.terms).filter(([k, t]) => isPicked("terms", k) || (!onlyCut && !onlyLost && hit(k, t.text, t.note)));
-  const messages = Object.entries(copy.messages).filter(([k, m]) => isPicked("messages", k) || ((!onlyCut || cut.has(k)) && (!onlyLost || lost.has(k)) && hit(k, texts[k], m.where, m.when)));
+  const terms = Object.entries(copy.terms).filter(([k, t]) => isPicked("terms", k) || (!onlyCut && !onlyShort && !onlyLost && hit(k, t.text, t.note)));
+  const messages = Object.entries(copy.messages).filter(([k, m]) => isPicked("messages", k) || (((!onlyCut && !onlyShort) || (onlyCut && clipped.has(k)) || (onlyShort && short.has(k))) && (!onlyLost || lost.has(k)) && hit(k, texts[k], m.where, m.when)));
   const edited = Object.keys(edits.terms).length + Object.keys(edits.messages).length;
 
   // 画面の中の文を押して選んだら、一覧のほうを送って見せる
@@ -131,7 +137,8 @@ function App({ initial }: { initial: ProjectView }) {
         <button className="pick" aria-expanded={on} onClick={() => setPick(on ? undefined : p)}>
           <span className={Object.hasOwn(edits[p.kind], p.key) ? "text edited" : "text"}>{text || "(空)"}</span>
           <span className="meta">
-            {[...mine].some((k) => cut.has(k)) && <b className="cut">切れた</b>}
+            {[...mine].some((k) => clipped.has(k)) && <b className="cut" title={CLIPPED}>見切れ</b>}
+            {[...mine].some((k) => short.has(k)) && <b className="short" title={SHORT}>省略</b>}
             <span>{where}</span>
             {p.kind === "messages" && <span className="where">{copy.messages[p.key]!.where}</span>}
           </span>
@@ -155,7 +162,8 @@ function App({ initial }: { initial: ProjectView }) {
       <nav aria-label="文言">
         <div className="find">
           <input type="search" placeholder="文・キー・出る場所で探す" aria-label="文言を探す" value={query} onChange={(e) => setQuery(e.target.value)} />
-          <label><input type="checkbox" checked={onlyCut} onChange={(e) => setOnlyCut(e.target.checked)} />切れた文だけ({cut.size})</label>
+          <label title={CLIPPED}><input type="checkbox" checked={onlyCut} onChange={(e) => setOnlyCut(e.target.checked)} />見切れ({clipped.size})</label>
+          <label title={SHORT}><input type="checkbox" checked={onlyShort} onChange={(e) => setOnlyShort(e.target.checked)} />省略({short.size})</label>
           <label><input type="checkbox" checked={onlyLost} onChange={(e) => setOnlyLost(e.target.checked)} />どの場面にも出ていない文だけ({lost.size})</label>
         </div>
         {terms.length > 0 && <h2>呼び名</h2>}

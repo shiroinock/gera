@@ -1,5 +1,6 @@
 // 全体の縮図。いま見ている範囲と、選んでいる文が出ている場面(点)を出す
 import { useEffect, useRef } from "react";
+import { type Cut } from "../src/protocol.ts";
 import type { Plan, Rect } from "./layout.ts";
 import type { Colors } from "./board.tsx";
 
@@ -14,10 +15,10 @@ export interface Hit {
   /** その場面で、はじめに出ている所(キャンバスの上の点) */
   x: number;
   y: number;
-  cut: boolean;
+  cut: Cut;
 }
 
-export function Minimap(p: { plan: Plan; view: Rect; hits: Hit[]; cuts: ReadonlySet<string>; now?: string; colors: Colors; onJump: (x: number, y: number) => void; onHit: (id: string) => void }) {
+export function Minimap(p: { plan: Plan; view: Rect; hits: Hit[]; cuts: ReadonlyMap<string, Cut>; now?: string; colors: Colors; onJump: (x: number, y: number) => void; onHit: (id: string) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const k = Math.min(WIDTH / p.plan.w, TALL / p.plan.h);
   const [w, h] = [Math.max(80, p.plan.w * k + EDGE * 2), Math.max(50, p.plan.h * k + EDGE * 2)];
@@ -38,7 +39,7 @@ export function Minimap(p: { plan: Plan; view: Rect; hits: Hit[]; cuts: Readonly
     const on = new Set(hits.map((x) => x.id));
     for (const f of plan.frames) {
       g.globalAlpha = hits.length && !on.has(f.id) ? 0.35 : 0.8;
-      g.fillStyle = cuts.has(f.id) ? colors.red : colors.soft;
+      g.fillStyle = cuts.get(f.id) === true ? colors.red : cuts.get(f.id) ? colors.amber : colors.soft;
       g.fillRect(f.x * k, f.y * k, Math.max(2, f.w * k), Math.max(2, f.h * k));
     }
     for (const x of hits) {

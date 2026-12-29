@@ -1,7 +1,7 @@
 // 場面を並べたキャンバス。遠くからは小さい絵を1枚の canvas に描き、近づいた所だけを本物の細かさで出す
 import { type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Copy } from "../src/copy.ts";
-import type { LiveMessage, LiveShow } from "../src/protocol.ts";
+import { type Cut, type LiveMessage, type LiveShow, worse } from "../src/protocol.ts";
 import type { ProjectView } from "../src/server.ts";
 import { CAPTION, type Frame, HEAD, type Plan, type Rect } from "./layout.ts";
 import { type Hit, Minimap, TALL, WIDTH } from "./minimap.tsx";
@@ -16,8 +16,11 @@ export interface BoardHandle {
   seen: () => ReadonlySet<string>;
 }
 
-const COLORS = ["desk", "paper", "ink", "soft", "line", "pencil", "red"] as const;
+const COLORS = ["desk", "paper", "ink", "soft", "line", "pencil", "red", "amber"] as const;
 export type Colors = Record<(typeof COLORS)[number], string>;
+
+/** 絵の上の印の色。見切れ・省略・ふつう */
+const markOf = (cut: Cut | undefined) => (cut === true ? "#ff5a36" : cut ? "#e3b62f" : "#3d9bff");
 
 /** 絵(canvas)に使う色。明るい・暗いが変わったら読み直す */
 function useColors(): Colors {
@@ -285,15 +288,18 @@ export function Board(p: {
           g.restore();
         }
       }
-      // 切れた所
+      // 見切れた所と、省略された所
       if (f.w * s > 160) {
-        g.fillStyle = "#ff5a36";
-        for (const q of all) for (const b of q.boxes) if (b.cut) g.fillRect(X(f.x + b.x), Y(f.y + b.y + b.h) - 1, b.w * s, 2);
+        for (const q of all) for (const b of q.boxes) {
+          if (!b.cut) continue;
+          g.fillStyle = markOf(b.cut);
+          g.fillRect(X(f.x + b.x), Y(f.y + b.y + b.h) - 1, b.w * s, 2);
+        }
       }
       for (const q of mine) {
         const current = nameOf(q) === nameOf(places[spot] ?? q);
         g.save();
-        g.strokeStyle = g.shadowColor = q.cut ? "#ff5a36" : "#3d9bff";
+        g.strokeStyle = g.shadowColor = markOf(q.cut);
         g.lineWidth = current ? 3 : 1.75;
         // 影は重いので、たくさん見えている遠くでは付けない
         if (close(f)) g.shadowBlur = current ? 16 : 8;
@@ -479,7 +485,7 @@ export function Board(p: {
     for (const q of places) {
       const had = out.get(q.frame);
       if (had) {
-        had.cut ||= q.cut;
+        had.cut = worse(had.cut, q.cut);
         continue;
       }
       const f = byId.get(q.frame)!;
@@ -488,7 +494,7 @@ export function Board(p: {
     }
     return [...out.values()];
   }, [places, byId]);
-  const cuts = useMemo(() => new Set(Object.entries(frames).filter(([, t]) => !t.error && t.uses.some((u) => u.cut && (!keys.size || keys.has(u.key)))).map(([id]) => id)), [frames, keys]);
+  const cuts = useMemo(() => new Map(Object.entries(frames).map(([id, t]) => [id, t.error ? false : t.uses.reduce<Cut>((a, u) => (!keys.size || keys.has(u.key) ? worse(a, u.cut) : a), false)])), [frames, keys]);
 
   // 選んでいる文が、見えている範囲の外のどちらにあるか
   const signs = ways(places.map((q) => {
@@ -554,7 +560,7 @@ export function Board(p: {
       {signs.map((w) => {
         const what = `「${byId.get(w.to[0]!.frame)!.scene.title}」${w.to.length > 1 ? `など、この向きに ${w.to.length} か所` : ""}`;
         return (
-          <button key={nameOf(w.to[0]!)} className={w.to.some((q) => q.cut) ? "way cut-way" : "way"} tabIndex={-1} aria-label={`${what}へ`} title={`${what}(押すと、いちばん近い所へ)`} style={{ left: w.x, top: w.y }} onClick={() => show(w.to[0])}>
+          <button key={nameOf(w.to[0]!)} className={`way${["", " short-way", " cut-way"][Math.max(...w.to.map((q) => (q.cut === true ? 2 : q.cut ? 1 : 0)))]}`} tabIndex={-1} aria-label={`${what}へ`} title={`${what}(押すと、いちばん近い所へ)`} style={{ left: w.x, top: w.y }} onClick={() => show(w.to[0])}>
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" style={{ transform: `rotate(${w.turn}rad)` }}><path d="M2 8 H14 M9 3 L14 8 L9 13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
             {w.to.length > 1 && w.to.length}
           </button>

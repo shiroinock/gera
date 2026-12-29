@@ -8,13 +8,14 @@ import { Project } from "./project.ts";
 import { report } from "./report.ts";
 import { serve } from "./server.ts";
 import { Camera, type Frame, idOf } from "./shoot.ts";
+import type { Cut } from "./protocol.ts";
 
 const HELP = `gera:UI の文言を、使われている画面を見ながら校正する
 
 使い方:
   gera serve [フォルダ] [--port 番号]             校正の画面を立てる(既定は 4372)
   gera shoot [フォルダ] [--out 置き場] [--strict]  全部のシーンを窓を出さずに撮り、一覧と記録を書く
-                                                   (--strict なら、切れた文があると失敗で終わる)
+                                                   (--strict なら、見切れか省略があると失敗で終わる)
   gera bench [フォルダ] [--term 呼び名] [--times 回]  呼び名を打ち替えてから、使われている画面が撮り終わるまでを測る
   gera check [フォルダ]                            文言の JSON の食い違いを調べる
 
@@ -31,8 +32,11 @@ async function shoot(project: Project, out: string, strict: boolean) {
   try {
     for await (const f of camera.shoot(await camera.texts(), camera.targets(), out)) {
       frames.push(f);
-      const cut = f.uses.filter((u) => u.cut).map((u) => u.key);
-      console.log(`${idOf(f)}\t${f.error ? `撮れない:${f.error}` : basename(f.file!)}${cut.length ? `\t切れた:${cut.join("、")}` : ""}`);
+      const list = (name: string, cut: Cut) => {
+        const keys = f.uses.filter((u) => u.cut === cut).map((u) => u.key);
+        return keys.length ? `\t${name}:${keys.join("、")}` : "";
+      };
+      console.log(`${idOf(f)}\t${f.error ? `撮れない:${f.error}` : basename(f.file!)}${list("見切れ", true)}${list("省略", "ellipsis")}`);
     }
   } finally {
     camera.stop();

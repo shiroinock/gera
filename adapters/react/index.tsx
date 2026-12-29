@@ -2,7 +2,7 @@
 //   <Say k="inbox.from" args={{ task, who: <Say k="role.lead" /> }} />
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { parse } from "../../src/copy.ts";
-import type { Box, LiveMessage, LiveShow, Use } from "../../src/protocol.ts";
+import { type Box, type Cut, type LiveMessage, type LiveShow, type Use, worse } from "../../src/protocol.ts";
 
 type Texts = Record<string, string>;
 const CopyContext = createContext<Texts>({});
@@ -28,8 +28,8 @@ export function useSay(k: string): string {
   return text === undefined ? `⟨${k}⟩` : parse(text).map((p) => ("text" in p ? p.text : "")).join("");
 }
 
-/** 省かれた(text-overflow・line-clamp・overflow: hidden)文か。文の場所が、はみ出しを隠す親の外に出ているかで見る */
-function isCut(el: Element): boolean {
+/** 見切れた(overflow: hidden)か、省略された(text-overflow・line-clamp)文か。文の場所が、はみ出しを隠す親の外に出ているかで見る */
+function isCut(el: Element): Cut {
   const rects = [...el.getClientRects()];
   let [across, down] = [true, true];
   for (let e: Element | null = el; e && e !== document.documentElement; e = e.parentElement) {
@@ -41,9 +41,9 @@ function isCut(el: Element): boolean {
     if (scrolls(s.overflowY)) down = false;
     const box = e.getBoundingClientRect();
     const hides = (o: string) => o === "hidden" || o === "clip";
-    if (across && hides(s.overflowX) && rects.some((r) => r.left < box.left - 1 || r.right > box.right + 1)) return true;
+    if (across && hides(s.overflowX) && rects.some((r) => r.left < box.left - 1 || r.right > box.right + 1)) return s.textOverflow.includes("ellipsis") ? "ellipsis" : true;
     // 行の高さのゆとりは、はみ出しに数えない
-    if (down && hides(s.overflowY) && rects.some((r) => r.top + r.height / 2 > box.bottom || r.top + r.height / 2 < box.top)) return true;
+    if (down && hides(s.overflowY) && rects.some((r) => r.top + r.height / 2 > box.bottom || r.top + r.height / 2 < box.top)) return s.webkitLineClamp && s.webkitLineClamp !== "none" ? "ellipsis" : true;
   }
   return false;
 }
@@ -79,8 +79,8 @@ function covered(el: Element, r: Rect): boolean {
  */
 export function collect(): Use[] {
   const uses = new Map<string, Use>();
-  const add = (el: Element, key: string, rects: Iterable<DOMRect>, cut: boolean) => {
-    const u = uses.get(key) ?? { key, boxes: [] as Box[], cut: false };
+  const add = (el: Element, key: string, rects: Iterable<DOMRect>, cut: Cut) => {
+    const u = uses.get(key) ?? { key, boxes: [] as Box[], cut: false as Cut };
     let more = false;
     for (const r of rects) {
       const box = r.width && r.height ? seen(el, r) : undefined;
@@ -88,12 +88,12 @@ export function collect(): Use[] {
       u.boxes.push({ ...box, cut, ...(more && { more }) });
       more = true;
     }
-    u.cut ||= cut;
+    u.cut = worse(u.cut, cut);
     uses.set(key, u);
   };
   for (const el of document.querySelectorAll<HTMLElement>("[data-gera]")) add(el, el.dataset.gera!, el.getClientRects(), isCut(el));
   for (const el of document.querySelectorAll<HTMLElement>("[data-gera-attr]")) {
-    add(el, el.dataset.geraAttr!, [el.getBoundingClientRect()], el instanceof HTMLInputElement && !el.value && el.scrollWidth > el.clientWidth + 1);
+    add(el, el.dataset.geraAttr!, [el.getBoundingClientRect()], el instanceof HTMLInputElement && !el.value && el.scrollWidth > el.clientWidth + 1 && (getComputedStyle(el).textOverflow.includes("ellipsis") ? "ellipsis" : true));
   }
   for (const el of document.querySelectorAll<HTMLElement>("[data-gera-hidden]")) add(el, el.dataset.geraHidden!, [], false);
   return [...uses.values()];

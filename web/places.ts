@@ -1,5 +1,5 @@
 // 文が、どの場面のどこに出ているか
-import type { Box, Shot } from "../src/protocol.ts";
+import { type Box, type Cut, type Shot, worse } from "../src/protocol.ts";
 import type { Rect } from "./layout.ts";
 
 /** 文が出ている所の1つ。行が分かれていても1つと数える */
@@ -10,7 +10,7 @@ export interface Place {
   /** その場面の、同じ文の何番目か */
   n: number;
   boxes: Box[];
-  cut: boolean;
+  cut: Cut;
 }
 
 export const nameOf = (p: Place) => `${p.frame}|${p.key}|${p.n}`;
@@ -28,8 +28,8 @@ export function placesOf(frame: string, shot: Shot | undefined): Place[] {
       const last = mine.at(-1);
       if (b.more && last) {
         last.boxes.push(b);
-        last.cut ||= !!b.cut;
-      } else mine.push({ frame, key: u.key, n: mine.length, boxes: [b], cut: !!b.cut });
+        last.cut = worse(last.cut, b.cut);
+      } else mine.push({ frame, key: u.key, n: mine.length, boxes: [b], cut: b.cut ?? false });
     }
     return mine;
   });
@@ -64,7 +64,10 @@ export interface Found {
   frames: Set<string>;
   /** 使ってはいるが、写っていない場面(触ると出る説明など) */
   hidden: Set<string>;
-  cut: boolean;
+  /** 見切れた所がある */
+  clipped: boolean;
+  /** 省略された所がある */
+  short: boolean;
 }
 
 /** キーごとの、出ている所のまとめ */
@@ -73,10 +76,11 @@ export function find(shots: Record<string, Shot>): Map<string, Found> {
   for (const [id, s] of Object.entries(shots)) {
     for (const u of s.uses) {
       let f = out.get(u.key);
-      if (!f) out.set(u.key, (f = { places: 0, frames: new Set(), hidden: new Set(), cut: false }));
+      if (!f) out.set(u.key, (f = { places: 0, frames: new Set(), hidden: new Set(), clipped: false, short: false }));
       f.places += u.boxes.filter((b, i) => !i || !b.more).length;
       (u.boxes.length ? f.frames : f.hidden).add(id);
-      f.cut ||= u.cut;
+      f.clipped ||= u.cut === true;
+      f.short ||= u.cut === "ellipsis" || u.boxes.some((b) => b.cut === "ellipsis");
     }
   }
   return out;
