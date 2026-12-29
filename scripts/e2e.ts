@@ -131,10 +131,14 @@ async function garenne(dev: string) {
   await key("g", CTRL);
   await must("開いた状態の場面へ寄り、場所の数が出る", `${count} === '1 / 1' && ${near}.some(i => i.alt.includes('「選ぶ」の説明'))`);
   await p.shot("2-help");
-  await pick("board.tabs");
-  await must("出ていない文は、そう出る", "document.querySelector('main > .none').textContent.includes('どの場面にも出ていない')");
+  // どの文が出ないかは、撮れるレンダラーで変わる(macOS では SwiftUI の部品も撮れる)
+  await type("input[type=search]", "");
   await p.run("document.querySelectorAll('.find input[type=checkbox]')[1].click()");
-  await must("出ていない文だけに絞れる", "[...document.querySelectorAll('nav .pick .meta')].every(m => /どの場面にも出ていない|写っていない/.test(m.textContent))");
+  await wait(200);
+  await must("出ていない文だけに絞れる", "document.querySelector('nav .pick') && [...document.querySelectorAll('nav li:not(.on) .pick .meta')].every(m => /どの場面にも出ていない|写っていない/.test(m.textContent))");
+  await p.run("document.querySelector('nav li:not(.on) .pick').click()");
+  await wait(450);
+  await must("出ていない文は、そう出る", "/どの場面にも出ていない|写っていない/.test(document.querySelector('main > .none').textContent)");
   await p.run("document.querySelectorAll('.find input[type=checkbox]')[1].click()");
 
   // 場所を送る。書く欄の中でも効く
@@ -186,15 +190,24 @@ async function garenne(dev: string) {
   const map = (await p.run(`(() => { const c = document.querySelector('.minimap canvas'), r = c.getBoundingClientRect(), [x, y] = c.dataset.now.split(',').map(Number); return [r.x + x, r.y + y]; })()`)) as [number, number];
   await p.run("document.querySelector('.field').focus()");
   await key("1");
-  await p.shot("4-radar");
+  await p.shot("4-minimap");
   const far = Number(await p.run(`${view}[2]`));
   await click(...map);
-  await must("ミニマップの波紋を押すと、そこへ寄る", `${view}[2] > ${far * 3} && ${near}.some(i => i.alt.includes('「選ぶ」の説明'))`);
-  const still = `(async () => { const c = document.querySelector('.minimap canvas'); const a = c.toDataURL(); await new Promise(r => setTimeout(r, 300)); return a === c.toDataURL(); })()`;
-  await must("波紋が動いている", `!(await ${still})`.replace(/^/, "(async () => ").concat(")()"));
-  await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-  await wait(200);
-  await must("動きを減らす設定では、波紋が動かない", still);
+  await must("ミニマップの点を押すと、そこへ寄る", `${view}[2] > ${far * 3} && ${near}.some(i => i.alt.includes('「選ぶ」の説明'))`);
+  await must("選んだ文が1か所で、見えていれば、向きのしるしは出ない", "!document.querySelector('.way')");
+
+  // 向きのしるし
+  await pick("role.lead");
+  await p.run("document.querySelector('.field').focus()");
+  await key("1");
+  await must("全体を見ていれば、向きのしるしは出ない", "!document.querySelector('.way')");
+  await key("2");
+  await must("寄ると、外にある所の向きと数が、端に出る", "document.querySelectorAll('.way').length > 0 && [...document.querySelectorAll('.way')].some(b => Number(b.textContent) > 1)");
+  await p.shot("4-ways");
+  const was = await p.run("document.querySelector('.hud output').textContent");
+  await p.run("document.querySelector('.way').click()");
+  await wait(600);
+  await must("しるしを押すと、その向きのいちばん近い所へ移る", `document.querySelector('.hud output').textContent !== ${JSON.stringify(was)}`);
 }
 
 async function mock(dev: string) {
@@ -209,7 +222,7 @@ async function mock(dev: string) {
       let last = await new Promise(requestAnimationFrame);
       for (let i = 0; i < 90; i++) {
         const d = Math.sin(i / 90 * Math.PI * 2);
-        f.dispatchEvent(new WheelEvent('wheel', { cancelable: true, clientX: r.x + 500, clientY: r.y + 400, ctrlKey: ${zoom}, deltaY: ${zoom} ? -d * 8 : d * 30, deltaX: ${zoom} ? 0 : d * 40 }));
+        f.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: r.x + 500, clientY: r.y + 400, ctrlKey: ${zoom}, deltaY: ${zoom} ? -d * 8 : d * 30, deltaX: ${zoom} ? 0 : d * 40 }));
         const t = await new Promise(requestAnimationFrame);
         ts.push(t - last); last = t;
       }

@@ -4,11 +4,12 @@ import type { Copy } from "../src/copy.ts";
 import type { LiveMessage, LiveShow } from "../src/protocol.ts";
 import type { ProjectView } from "../src/server.ts";
 import { CAPTION, type Frame, HEAD, type Plan, type Rect } from "./layout.ts";
-import { type Hit, Minimap } from "./minimap.tsx";
+import { type Hit, Minimap, TALL, WIDTH } from "./minimap.tsx";
 import { patch } from "./patch.ts";
 import { around, nameOf, type Place, placeAt, placesOf } from "./places.ts";
 import { type Taken, type Texts, THUMB } from "./shots.ts";
 import { between, fit, hold, meets, type Room, seenRect, type View, zoom } from "./view.ts";
+import { ways } from "./ways.ts";
 
 export interface BoardHandle {
   /** いま見えている場面 */
@@ -265,7 +266,7 @@ export function Board(p: {
       const mine = on ? all.filter((q) => keys.has(q.key)) : [];
       if (on) {
         // 選んでいる文のほかを暗くする。出ていない場面は、もっと暗く
-        g.fillStyle = `rgb(8 11 13 / ${mine.length ? 0.35 : 0.6})`;
+        g.fillStyle = `rgb(8 11 13 / ${mine.length ? 0.15 : 0.35})`;
         g.fillRect(X(f.x), Y(f.y), f.w * s, f.h * s);
         for (const q of mine) for (const b of q.boxes) g.clearRect(...at(f, b, 2));
       }
@@ -340,7 +341,8 @@ export function Board(p: {
   };
 
   useEffect(() => {
-    const e = box.current!;
+    // ボタンやミニマップの上でつまんでも、ページごと拡大されないように、まわりも受ける
+    const e = box.current!.parentElement!;
     const wheel = (w: WheelEvent) => {
       w.preventDefault();
       const k = w.deltaMode === 1 ? 16 : w.deltaMode === 2 ? 400 : 1;
@@ -488,6 +490,13 @@ export function Board(p: {
   }, [places, byId]);
   const cuts = useMemo(() => new Set(Object.entries(frames).filter(([, t]) => !t.error && t.uses.some((u) => u.cut && (!keys.size || keys.has(u.key)))).map(([id]) => id)), [frames, keys]);
 
+  // 選んでいる文が、見えている範囲の外のどちらにあるか
+  const signs = ways(places.map((q) => {
+    const f = byId.get(q.frame)!;
+    const b = around(q.boxes);
+    return { x: X(f.x + b.x + b.w / 2), y: Y(f.y + b.y + b.h / 2), it: q };
+  }), room, { w: WIDTH + 48, h: TALL + 48 });
+
   // 試し(scripts/e2e.ts)が、いまの場所を知るため
   const spotted = places[spot];
   const mid = spotted && around([spotted.boxes[0]!]);
@@ -542,6 +551,15 @@ export function Board(p: {
         ))}
         {hover && !keys.has(hover.place.key) && <p className="hint" style={{ transform: `translate(${Math.min(hover.x + 14, room.w - 260)}px, ${Math.min(hover.y + 18, room.h - 40)}px)` }}>押すと、この文を選ぶ</p>}
       </div>
+      {signs.map((w) => {
+        const what = `「${byId.get(w.to[0]!.frame)!.scene.title}」${w.to.length > 1 ? `など、この向きに ${w.to.length} か所` : ""}`;
+        return (
+          <button key={nameOf(w.to[0]!)} className={w.to.some((q) => q.cut) ? "way cut-way" : "way"} tabIndex={-1} aria-label={`${what}へ`} title={`${what}(押すと、いちばん近い所へ)`} style={{ left: w.x, top: w.y }} onClick={() => show(w.to[0])}>
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" style={{ transform: `rotate(${w.turn}rad)` }}><path d="M2 8 H14 M9 3 L14 8 L9 13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            {w.to.length > 1 && w.to.length}
+          </button>
+        );
+      })}
       <div className="hud">
         {keys.size > 0 && (
           <div className="group" role="group" aria-label="出ている場所を送る">
@@ -564,7 +582,6 @@ export function Board(p: {
         hits={hits}
         cuts={cuts}
         now={places[spot]?.frame}
-        still={still}
         colors={colors}
         onJump={(x, y) => move({ s: at.current.s, x: x - room.w / at.current.s / 2, y: y - room.h / at.current.s / 2 })}
         onHit={(id) => show(places.find((q) => q.frame === id))}
